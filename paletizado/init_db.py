@@ -47,22 +47,46 @@ def datos_iniciales(con):
         )
         print("Se dio de alta la presentación 25000307 ZULKA PURE CANE SUGAR 10/4 LBS (asignada a L4).")
 
-    # 5/8 lb (se corre en la Línea 2): fardo de 5 bolsas de 8 lb; tarima de 6 camas x 9 fardos = 54 fardos
-    # (código SAP pendiente: se captura después en /admin)
+    # 5/8 lb (25000313): fardo de 5 bolsas de 8 lb, Líneas 2 y 3. Dos tamaños de tarima:
+    # 54 fardos (6 camas de 9) = 2,160 lb y 60 fardos = 2,400 lb
+    # Bases creadas antes de tener el código SAP del 5/8
+    con.execute(
+        """UPDATE presentaciones SET codigo_sap = '25000313', nombre = '5/8 lb (54 fardos)'
+           WHERE clave = '5-8LB' AND codigo_sap = ''"""
+    )
+    for clave, nombre, fardos in (("5-8LB", "5/8 lb (54 fardos)", 54), ("5-8LB-60", "5/8 lb (60 fardos)", 60)):
+        nueva = con.execute(
+            """INSERT INTO presentaciones (clave, nombre, descripcion, codigo_sap,
+                   libras_por_bolsa, bolsas_por_fardo, fardos_por_tarima)
+               VALUES (%s, %s, 'ZULKA PURE CANE SUGAR 5/8 LBS', '25000313', 8, 5, %s)
+               ON CONFLICT (clave) DO NOTHING RETURNING id""",
+            (clave, nombre, fardos),
+        ).fetchone()
+        if nueva:
+            print(f"Se dio de alta la presentación {nombre} (asignada a L2 y L3).")
+    # Asegura que las dos del 5/8 estén en L2 y L3 (antes solo estaba en L2)
+    con.execute(
+        """INSERT INTO linea_presentacion (linea_id, presentacion_id)
+           SELECT l.id, p.id FROM lineas l, presentaciones p
+           WHERE l.codigo IN ('L2', 'L3') AND p.clave IN ('5-8LB', '5-8LB-60')
+           ON CONFLICT DO NOTHING"""
+    )
+
+    # 80/8 lb (25000325): bin de 80 bolsas de 8 lb (640 lb), Líneas 2 y 3
     nueva = con.execute(
         """INSERT INTO presentaciones (clave, nombre, descripcion, codigo_sap,
-               libras_por_bolsa, bolsas_por_fardo, fardos_por_tarima)
-           VALUES ('5-8LB', '5/8 lb', 'ZULKA PURE CANE SUGAR 5/8 LBS', '', 8, 5, 54)
+               libras_por_bolsa, bolsas_por_fardo, fardos_por_tarima, unidad)
+           VALUES ('25000325', '80/8 lb', 'ZULKA PURE CANE SUGAR 80/8 LBS', '25000325',
+                   8, 80, 1, 'bin')
            ON CONFLICT (clave) DO NOTHING RETURNING id"""
     ).fetchone()
     if nueva:
         con.execute(
             """INSERT INTO linea_presentacion (linea_id, presentacion_id)
-               SELECT id, %s FROM lineas WHERE codigo = 'L2'""",
+               SELECT id, %s FROM lineas WHERE codigo IN ('L2', 'L3')""",
             (nueva["id"],),
         )
-        print("Se dio de alta la presentación 5/8 lb (54 fardos, asignada a L2).")
-        print("Las demás presentaciones se dan de alta en /admin.")
+        print("Se dio de alta la presentación 80/8 lb (bin, asignada a L2 y L3).")
 
     # 350/4 lb: bin de 350 bolsas de 4 lb (1,400 lb), se corre en las Líneas 4 y 2
     nueva = con.execute(
