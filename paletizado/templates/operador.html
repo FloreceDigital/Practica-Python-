@@ -23,7 +23,7 @@
       <select name="presentacion_activa" id="sel-producto">
         <option value="">Sin indicar (el montacarguista elige)</option>
         {% for p in presentaciones %}
-          <option value="{{ p.id }}" data-unidad="{{ p.unidad }}" {{ "selected" if p.id == linea.presentacion_activa_id }}>{{ p.nombre }} · {{ {"fardo": "Fardo", "caja": "Caja", "bin": "Bin", "bolsa": "Bolsa suelta"}[p.unidad] }} · {{ p.bolsas_por_fardo }} bolsas de {{ p.libras_por_bolsa }} lb</option>
+          <option value="{{ p.id }}" data-unidad="{{ p.unidad }}" {{ "selected" if p.id == linea.presentacion_activa_id }}>{{ p.nombre }} · {{ {"fardo": "Fardo", "caja": "Caja", "bin": "Bin", "bolsa": "Bolsa suelta", "tote": "Tote"}[p.unidad] }} · {{ p.bolsas_por_fardo }} bolsas de {{ p.libras_por_bolsa }} lb</option>
         {% endfor %}
       </select></label>
     <div class="fila-campos">
@@ -45,6 +45,10 @@
         <input name="operador_produccion" value="{{ linea.operador_produccion }}" list="lista-operadores"></label>
       <label>Shift Supervisor
         <input name="supervisor" value="{{ linea.supervisor }}" list="lista-supervisores"></label>
+      {% if usa_tote %}
+      <label>End line operator
+        <input name="operador_fin_linea" value="{{ linea.operador_fin_linea }}" list="lista-operadores"></label>
+      {% endif %}
     </div>
     <datalist id="lista-operadores">{% for n in operadores %}<option value="{{ n }}">{% endfor %}</datalist>
     <datalist id="lista-supervisores">{% for n in supervisores %}<option value="{{ n }}">{% endfor %}</datalist>

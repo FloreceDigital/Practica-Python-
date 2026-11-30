@@ -47,11 +47,13 @@ def zpl(tarima):
 
     incompleta = "" if t["completa"] == "SI" else (
         f"^FO{p(40)},{p(520)}^A0N,{p(40)},{p(40)}^FR^GB{p(732)},{p(50)},{p(50)}^FS"
-        f"^FO{p(60)},{p(526)}^A0N,{p(40)},{p(40)}^FR^FD{'BIN INCOMPLETO' if t.get('unidad') == 'bin' else 'TARIMA INCOMPLETA'}^FS"
+        f"^FO{p(60)},{p(526)}^A0N,{p(40)},{p(40)}^FR^FD{'BIN INCOMPLETO' if t.get('unidad') == 'bin' else 'PESO DIFERENTE' if t.get('unidad') == 'tote' else 'TARIMA INCOMPLETA'}^FS"
     )
     unidad = t.get("unidad", "fardo")
     if unidad == "bin":
         cantidad, extra = f"Bolsas: {t['bolsas']}", f"Caja: {t.get('lote_caja') or '-'}"
+    elif unidad == "tote":
+        cantidad, extra = "Super sack", f"Seal: {t.get('sello') or '-'}"
     elif unidad == "bolsa":
         cantidad, extra = f"Bolsas: {t['bolsas']}", f"Peso: {t['libras']} lb"
     else:
@@ -63,7 +65,7 @@ def zpl(tarima):
 ^LL{p(1218)}
 ^FO{p(40)},{p(40)}^A0N,{p(36)},{p(36)}^FD{t['linea']}^FS
 ^FO{p(560)},{p(40)}^A0N,{p(36)},{p(36)}^FDTurno {t['turno']}^FS
-^FO{p(40)},{p(100)}^A0N,{p(36)},{p(36)}^FDPALLET^FS
+^FO{p(40)},{p(100)}^A0N,{p(36)},{p(36)}^FD{'SACK' if unidad == 'tote' else 'PALLET'}^FS
 ^FO{p(200)},{p(80)}^A0N,{p(190)},{p(170)}^FD{t['numero_pallet']}^FS
 ^FO{p(40)},{p(290)}^A0N,{p(36)},{p(36)}^FDLOT^FS
 ^FO{p(140)},{p(270)}^A0N,{p(90)},{p(80)}^FD{t['lote']}^FS

@@ -10,19 +10,19 @@
 {% block contenido %}
     {% macro tarjeta(p, activo) %}
       {% set es_bin = p.unidad == "bin" %}
-      {% set palabra = "bolsas" if es_bin or p.unidad == "bolsa" else ("cajas" if p.unidad == "caja" else "fardos") %}
-      {% set tipo = {"fardo": "Fardo", "caja": "Caja", "bin": "Bin", "bolsa": "Bolsa"}[p.unidad] %}
-      {% set desc = (tipo ~ " de " ~ p.libras_por_bolsa ~ " lb") if p.unidad == "bolsa" else (tipo ~ " · " ~ p.bolsas_por_fardo ~ " bolsas de " ~ p.libras_por_bolsa ~ " lb") %}
+      {% set palabra = "lb" if p.unidad == "tote" else "bolsas" if es_bin or p.unidad == "bolsa" else ("cajas" if p.unidad == "caja" else "fardos") %}
+      {% set tipo = {"fardo": "Fardo", "caja": "Caja", "bin": "Bin", "bolsa": "Bolsa", "tote": "Tote"}[p.unidad] %}
       {% set lb = p.fardos_por_tarima * p.bolsas_por_fardo * p.libras_por_bolsa %}
+      {% set desc = ("Super sack de " ~ "{:,.0f}".format(lb) ~ " lb") if p.unidad == "tote" else (tipo ~ " de " ~ p.libras_por_bolsa ~ " lb") if p.unidad == "bolsa" else (tipo ~ " · " ~ p.bolsas_por_fardo ~ " bolsas de " ~ p.libras_por_bolsa ~ " lb") %}
       <button class="presentacion tipo-{{ p.unidad }}{{ ' activo' if activo }}" data-id="{{ p.id }}"
               data-unidad="{{ p.unidad }}" data-nombre="{{ p.nombre }}"
               data-desc="{{ desc }}"
-              data-max="{{ p.bolsas_por_fardo if es_bin else p.fardos_por_tarima }}"
+              data-max="{{ lb|int if p.unidad == 'tote' else (p.bolsas_por_fardo if es_bin else p.fardos_por_tarima) }}"
               data-paso="{{ 10 if es_bin else 1 }}" data-palabra="{{ palabra }}">
         {% if activo %}<div class="etq">Se está corriendo</div>{% endif %}
         <div class="nombre">{{ p.nombre }}</div>
         <div class="desc">{{ desc }}</div>
-        <div class="cant">{% if es_bin %}{{ p.bolsas_por_fardo }} bolsas{% else %}{{ p.fardos_por_tarima }} {{ palabra }} por tarima{% endif %}
+        <div class="cant">{% if p.unidad == "tote" %}1 tote por etiqueta{% elif es_bin %}{{ p.bolsas_por_fardo }} bolsas{% else %}{{ p.fardos_por_tarima }} {{ palabra }} por tarima{% endif %}
           · {{ "{:,.0f}".format(lb) }} lb</div>
       </button>
     {% endmacro %}
@@ -68,6 +68,10 @@
       <div class="resumen" id="conf-resumen"></div>
       <p class="pregunta-grande" id="conf-pregunta">¿La tarima va completa?</p>
 
+      <!-- Solo en totes: cada super sack lleva su número de sello -->
+      <label id="campo-sello" class="campo-sello oculto">Número de sello (Seal No.)
+        <input id="sello" inputmode="numeric" autocomplete="off" maxlength="50"></label>
+
       <div id="conf-completa">
         <button class="btn-grande" id="btn-imprimir">SÍ, IMPRIMIR</button>
         <div class="fila-botones"><button class="btn-texto" id="btn-faltan">No, le faltan</button></div>
@@ -75,7 +79,9 @@
 
       <div id="conf-incompleta" class="oculto">
         <div class="detalle" id="conf-detalle"></div>
-        <div class="fardos">
+        <label id="campo-peso" class="campo-sello oculto">Peso real (lb)
+          <input id="peso" type="number" inputmode="numeric" min="1"></label>
+        <div class="fardos" id="contador">
           <button type="button" id="menos" aria-label="Menos">−</button>
           <output id="fardos-num">0</output>
           <button type="button" id="mas" aria-label="Más">+</button>
@@ -183,11 +189,14 @@
         // En el bin el contador es de bolsas (de 10 en 10); en los demás, de fardos o cajas
         seleccion = { ...b.dataset, max: Number(b.dataset.max), paso: Number(b.dataset.paso) };
         const esBin = seleccion.unidad === "bin";
+        const esTote = seleccion.unidad === "tote";
         incompleta = false;
+        ver("campo-sello", esTote); $("sello").value = "";
         $("conf-resumen").textContent = seleccion.nombre + " · " + seleccion.desc;
-        $("conf-pregunta").textContent = esBin ? "¿El bin va completo?" : "¿La tarima va completa?";
+        $("conf-pregunta").textContent = esTote ? "¿El tote pesa " + seleccion.max.toLocaleString("en-US") + " lb?"
+          : esBin ? "¿El bin va completo?" : "¿La tarima va completa?";
         $("btn-imprimir").textContent = "SÍ, IMPRIMIR · " + seleccion.max + " " + seleccion.palabra;
-        $("btn-faltan").textContent = "No, le faltan " + seleccion.palabra;
+        $("btn-faltan").textContent = esTote ? "No, pesa otra cantidad" : "No, le faltan " + seleccion.palabra;
         ver("conf-completa", true); ver("conf-incompleta", false); ver("aviso-duplicado", false);
         ver("comentario", false); ver("btn-nota", true); $("conf-error").textContent = "";
         mostrar("paso-confirmar");
@@ -199,12 +208,19 @@
       incompleta = true;
       cantidad = seleccion.max - seleccion.paso;
       ver("conf-completa", false); ver("conf-incompleta", true);
+      const esTote = seleccion.unidad === "tote";
+      ver("campo-peso", esTote); ver("contador", !esTote);
+      if (esTote) { $("peso").value = ""; $("peso").focus(); }
+      $("btn-imprimir-inc").textContent = esTote ? "IMPRIMIR CON ESTE PESO" : "IMPRIMIR INCOMPLETA";
+      $("conf-error").textContent = "";
       actualizarCantidad();
     };
     function actualizarCantidad() {
       $("fardos-num").textContent = cantidad;
       const cuantos = seleccion.unidad === "fardo" ? "¿Cuántos " : "¿Cuántas ";
-      $("conf-detalle").textContent = cuantos + seleccion.palabra + " lleva? (completa lleva " + seleccion.max + ")";
+      $("conf-detalle").textContent = seleccion.unidad === "tote"
+        ? "Escribe el peso que marca la báscula (normal: " + seleccion.max + " lb)"
+        : cuantos + seleccion.palabra + " lleva? (completa lleva " + seleccion.max + ")";
     }
     $("menos").onclick = () => { if (cantidad > seleccion.paso) { cantidad -= seleccion.paso; actualizarCantidad(); } };
     $("mas").onclick = () => {
@@ -214,15 +230,21 @@
     $("btn-nota").onclick = () => { ver("btn-nota", false); ver("comentario", true); $("comentario").focus(); };
 
     async function imprimir(confirmarDuplicado) {
+      if (seleccion.unidad === "tote") {
+        if (!$("sello").value.trim()) { $("conf-error").textContent = "Escribe el número de sello."; $("sello").focus(); return; }
+        if (incompleta && !(Number($("peso").value) > 0)) { $("conf-error").textContent = "Escribe el peso del tote."; $("peso").focus(); return; }
+      }
       for (const id of ["btn-imprimir", "btn-imprimir-inc", "dup-si"]) $(id).disabled = true;
       $("conf-error").textContent = "";
       const cuerpo = {
         linea: LINEA, presentacion_id: Number(seleccion.id),
         montacarguista: quien, comentarios: $("comentario").value,
         confirmar_duplicado: confirmarDuplicado,
+        sello: $("sello").value,
       };
       if (incompleta) {
-        if (seleccion.unidad === "bin") cuerpo.bolsas = cantidad; else cuerpo.fardos = cantidad;
+        if (seleccion.unidad === "tote") cuerpo.libras = Number($("peso").value);
+        else if (seleccion.unidad === "bin") cuerpo.bolsas = cantidad; else cuerpo.fardos = cantidad;
       }
       try {
         const r = await fetch("/api/tarima", {
@@ -233,8 +255,8 @@
         const datos = await r.json();
         if (r.status === 409 && datos.duplicado) {
           // El servidor avisa que se acaba de imprimir otra tarima en esta línea
-          $("aviso-duplicado-texto").textContent = "Acabas de imprimir la tarima " + datos.numero_pallet +
-            " hace " + datos.segundos + (datos.segundos === 1 ? " segundo" : " segundos") + ". ¿Es otra tarima?";
+          $("aviso-duplicado-texto").textContent = "Acabas de imprimir " + (seleccion.unidad === "tote" ? "el super sack " : "la tarima ") + datos.numero_pallet +
+            " hace " + datos.segundos + (datos.segundos === 1 ? " segundo" : " segundos") + (seleccion.unidad === "tote" ? ". ¿Es otro?" : ". ¿Es otra tarima?");
           ver("conf-completa", false); ver("conf-incompleta", false); ver("aviso-duplicado", true);
           return;
         }
@@ -263,6 +285,7 @@
     }
 
     function cantidadTexto(t) {
+      if (t.unidad === "tote") return "Sello " + (t.sello || "—");
       if (t.unidad === "bin") return t.bolsas + " bolsas";
       return t.fardos + (t.unidad === "caja" ? " cajas" : t.unidad === "bolsa" ? " bolsas" : " fardos");
     }
@@ -275,7 +298,7 @@
     // Paso 3
     function mostrarListo(t, error) {
       ultimo = t.folio;
-      $("listo-folio").textContent = "Tarima " + t.numero_pallet + " lista";
+      $("listo-folio").textContent = t.unidad === "tote" ? "Super sack " + t.numero_pallet + " listo" : "Tarima " + t.numero_pallet + " lista";
       $("listo-detalle").textContent =
         t.presentacion + " · Lote " + t.lote + " · " + cantidadTexto(t) + " · " + t.libras + " lb";
       $("listo-error").textContent = error || "";
@@ -308,6 +331,7 @@
         bolsas: params.get("b") || "",
         unidad: params.get("u") || "fardo",
         libras: params.get("l") || "",
+        sello: params.get("s") || "",
       });
     }
   </script>

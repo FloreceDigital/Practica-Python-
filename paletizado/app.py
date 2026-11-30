@@ -85,6 +85,7 @@ def operador(codigo):
         "operador.html",
         linea=linea,
         lote_auto=registro.lote_automatico(datetime.now()),
+        usa_tote=any(p["unidad"] == "tote" for p in registro.presentaciones_de_linea(linea["id"])),
         usa_caja=any(p["unidad"] in ("caja", "bin") for p in registro.presentaciones_de_linea(linea["id"])),
         presentaciones=registro.presentaciones_de_linea(linea["id"]),
         lote=registro.lote_de_linea(linea),
@@ -184,6 +185,8 @@ def api_registrar():
             int(fardos) if fardos is not None else None,
             montacarguista=str(datos.get("montacarguista", ""))[:100],
             bolsas=int(datos["bolsas"]) if datos.get("bolsas") is not None else None,
+            libras=int(datos["libras"]) if datos.get("libras") not in (None, "") else None,
+            sello=str(datos.get("sello", "")),
             comentarios=str(datos.get("comentarios", ""))[:500],
         )
     except (registro.ErrorRegistro, ValueError) as error:

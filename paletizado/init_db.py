@@ -145,6 +145,22 @@ def datos_iniciales(con):
         )
         print("Se dio de alta la presentación 50 lb Cane Star (bolsa suelta, asignada a L5).")
 
+    # Tote / super sack de 2,000 lb (25000907 CANE STAR, industrial), Línea 1
+    nueva = con.execute(
+        """INSERT INTO presentaciones (clave, nombre, descripcion, codigo_sap,
+               libras_por_bolsa, bolsas_por_fardo, fardos_por_tarima, unidad)
+           VALUES ('25000907', 'Tote 2000 lb Cane Star', 'CANE STAR GRANULATED CANE SUGAR 2000 LB',
+                   '25000907', 2000, 1, 1, 'tote')
+           ON CONFLICT (clave) DO NOTHING RETURNING id"""
+    ).fetchone()
+    if nueva:
+        con.execute(
+            """INSERT INTO linea_presentacion (linea_id, presentacion_id)
+               SELECT id, %s FROM lineas WHERE codigo = 'L1'""",
+            (nueva["id"],),
+        )
+        print("Se dio de alta la presentación Tote 2000 lb Cane Star (asignada a L1).")
+
 
 def importar_csv(con, ruta):
     """Pasa las tarimas del CSV de la versión anterior (una sola línea)."""

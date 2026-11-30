@@ -27,9 +27,11 @@ ENCABEZADOS = [
     ("lote_film", "Lot Packaging Material / Bag film"),
     ("lote_bale", "Lot Packaging Material / Bale"),
     ("lote_caja", "Lot Packaging Material / Box"),
+    ("sello", "Seal No."),
     ("operador_produccion", "Production Operator"),
     ("montacarguista", "Forklift Operator"),
     ("supervisor", "Shift Supervisor"),
+    ("operador_fin_linea", "End line operator"),
     ("estibadores", "Estibador"),
     ("comentarios", "Comentarios"),
     ("correcciones", "Correcciones"),
@@ -111,7 +113,7 @@ _SELECT_TARIMA = """
     SELECT t.folio, t.fecha_hora, t.turno, l.nombre AS linea, l.codigo AS linea_codigo,
            t.presentacion, t.descripcion, t.codigo_sap, t.lote, t.numero_pallet,
            t.fardos, t.bolsas, t.libras, t.completa, t.estado, t.color,
-           t.lote_film, t.lote_bale, t.lote_caja, pr.unidad, t.operador_produccion, t.montacarguista,
+           t.lote_film, t.lote_bale, t.lote_caja, t.sello, t.operador_fin_linea, pr.unidad, t.operador_produccion, t.montacarguista,
            t.supervisor, t.estibadores, t.comentarios, t.correcciones, t.registro_por
     FROM tarimas t JOIN lineas l ON l.id = t.linea_id
     JOIN presentaciones pr ON pr.id = t.presentacion_id
@@ -139,7 +141,7 @@ def guardar_corrida(codigo, datos, estibadores):
         con.execute(
             """UPDATE lineas SET lote_actual = %s, color_actual = %s, lote_film = %s,
                    lote_bale = %s, lote_caja = %s, operador_produccion = %s, supervisor = %s,
-                   estibadores = %s, presentacion_activa_id = %s
+                   estibadores = %s, presentacion_activa_id = %s, operador_fin_linea = %s
                WHERE codigo = %s""",
             (
                 datos.get("lote_manual", "").strip().upper(),
@@ -151,6 +153,7 @@ def guardar_corrida(codigo, datos, estibadores):
                 datos.get("supervisor", "").strip(),
                 ", ".join(e.strip() for e in estibadores if e.strip()),
                 int(datos["presentacion_activa"]) if str(datos.get("presentacion_activa", "")).isdigit() else None,
+                datos.get("operador_fin_linea", "").strip(),
                 codigo,
             ),
         )
@@ -269,7 +272,7 @@ def guardar_presentacion(datos, lineas_ids, presentacion_id=None):
         Decimal(str(datos["libras_por_bolsa"])),
         int(datos["bolsas_por_fardo"]),
         int(datos["fardos_por_tarima"]),
-        datos.get("unidad") if datos.get("unidad") in ("fardo", "caja", "bin", "bolsa") else "fardo",
+        datos.get("unidad") if datos.get("unidad") in ("fardo", "caja", "bin", "bolsa", "tote") else "fardo",
         bool(datos.get("activa")),
     )
     with db.conectar() as con:
@@ -306,7 +309,7 @@ class ErrorRegistro(Exception):
 
 
 def registrar_tarima(codigo_linea, presentacion_id, fardos=None,
-                     montacarguista="", comentarios="", bolsas=None):
+                     montacarguista="", comentarios="", bolsas=None, libras=None, sello=""):
     """Registra una tarima y regresa sus datos ya formateados.
 
     Todo pasa en una sola transacción:
@@ -338,7 +341,18 @@ def registrar_tarima(codigo_linea, presentacion_id, fardos=None,
             raise ErrorRegistro("Presentación no válida para esta línea")
 
         es_bin = p["unidad"] == "bin"
-        if es_bin:
+        sello = " ".join(str(sello or "").split())[:50]
+        nominal = p["libras_por_bolsa"] * p["bolsas_por_fardo"] * p["fardos_por_tarima"]
+        if p["unidad"] == "tote":
+            # Un super sack por etiqueta; el peso es el nominal salvo que se capture otro
+            fardos = bolsas = 1
+            if not sello:
+                raise ErrorRegistro("Falta el número de sello (Seal No.)")
+            peso = nominal if libras is None else libras
+            if not 1 <= peso <= nominal * 2:
+                raise ErrorRegistro("Peso no válido")
+            completa = peso >= nominal
+        elif es_bin:
             # Un bin por etiqueta; si va incompleto se indica cuántas bolsas lleva
             fardos = 1
             if bolsas is None:
@@ -353,6 +367,8 @@ def registrar_tarima(codigo_linea, presentacion_id, fardos=None,
                 raise ErrorRegistro("Cantidad de fardos no válida")
             bolsas = fardos * p["bolsas_por_fardo"]
             completa = fardos == p["fardos_por_tarima"]
+        if p["unidad"] != "tote":
+            peso = bolsas * p["libras_por_bolsa"]
 
         # Número de tarima del turno: el más alto del turno + 1.
         # Las anuladas cuentan, para que nunca se repita un número ya impreso.
@@ -372,20 +388,21 @@ def registrar_tarima(codigo_linea, presentacion_id, fardos=None,
                    descripcion, codigo_sap, fecha_hora, fecha_turno, turno, numero_pallet,
                    lote, fardos, bolsas, libras, completa, color, lote_film, lote_bale,
                    lote_caja, operador_produccion, montacarguista, supervisor, estibadores,
-                   comentarios, registro_por)
+                   comentarios, registro_por, sello, operador_fin_linea)
                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-                       %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                       %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
             (
                 folio, linea["id"], numero, p["id"], p["nombre"], p["descripcion"],
                 p["codigo_sap"], ahora, fecha_turno, turno, numero_pallet,
-                lote_de_linea(linea, ahora), fardos, bolsas, bolsas * p["libras_por_bolsa"],
+                lote_de_linea(linea, ahora), fardos, bolsas, peso,
                 completa, linea["color_actual"], linea["lote_film"],
                 # fardo -> lote de bale; caja y bin -> lote de caja
                 linea["lote_bale"] if p["unidad"] == "fardo" else "",
                 linea["lote_caja"] if p["unidad"] in ("caja", "bin") else "",
                 linea["operador_produccion"], montacarguista,
                 linea["supervisor"], linea["estibadores"], comentarios.strip()[:500],
-                montacarguista or "Montacargas",
+                montacarguista or "Montacargas", sello,
+                linea["operador_fin_linea"] if p["unidad"] == "tote" else "",
             ),
         )
         tarima = _formatear(
@@ -402,7 +419,7 @@ def registrar_tarima(codigo_linea, presentacion_id, fardos=None,
 # Datos que se pueden corregir y su nombre para el historial
 CAMPOS_CORREGIBLES = {
     "lote": "Lote", "color": "Color", "lote_film": "Bag film", "lote_bale": "Bale",
-    "lote_caja": "Caja", "fardos": "Fardos",
+    "lote_caja": "Caja", "fardos": "Fardos", "sello": "Seal No.",
 }
 
 
@@ -444,7 +461,12 @@ def corregir_tarimas(folios, cambios, motivo, usuario=""):
             for campo, valor in cambios.items():
                 if campo == "fardos":
                     valor = int(valor)
-                    if es_bin:
+                    if t["unidad"] == "tote":
+                        # En el tote la cantidad que se corrige es el peso
+                        campo = "libras"
+                        if not 1 <= valor <= t["libras_por_bolsa"] * 2:
+                            raise ErrorRegistro("Peso del tote no válido")
+                    elif es_bin:
                         # En el bin la cantidad que se corrige son las bolsas
                         campo = "bolsas"
                         if not 1 <= valor <= t["bolsas_por_fardo"]:
@@ -453,19 +475,22 @@ def corregir_tarimas(folios, cambios, motivo, usuario=""):
                     elif not 1 <= valor <= t["fardos_por_tarima"]:
                         raise ErrorRegistro(
                             f"Los fardos de {t['presentacion']} van de 1 a {t['fardos_por_tarima']}")
-                if str(t[campo]) == str(valor):
+                antes = numero_limpio(t[campo]) if campo == "libras" else t[campo]
+                if str(antes) == str(valor):
                     continue
                 nuevos[campo] = valor
-                nombre = "Bolsas" if campo == "bolsas" else CAMPOS_CORREGIBLES[campo]
-                notas.append(f"{nombre} {t[campo] or '—'} → {valor}")
+                nombre = {"bolsas": "Bolsas", "libras": "Peso"}.get(campo) or CAMPOS_CORREGIBLES[campo]
+                notas.append(f"{nombre} {antes or '—'} → {valor}")
                 con.execute(
                     """INSERT INTO correcciones (tarima_id, campo, antes, despues, motivo, fecha_hora, usuario)
                        VALUES (%s, %s, %s, %s, %s, %s, %s)""",
-                    (t["id"], campo, str(t[campo]), str(valor), motivo, ahora, usuario),
+                    (t["id"], campo, str(antes), str(valor), motivo, ahora, usuario),
                 )
             if not nuevos:
                 continue
-            if "fardos" in nuevos:
+            if "libras" in nuevos:
+                nuevos["completa"] = nuevos["libras"] >= t["libras_por_bolsa"]
+            elif "fardos" in nuevos:
                 nuevos["bolsas"] = nuevos["fardos"] * t["bolsas_por_fardo"]
                 nuevos["libras"] = nuevos["bolsas"] * t["libras_por_bolsa"]
                 nuevos["completa"] = nuevos["fardos"] == t["fardos_por_tarima"]
@@ -593,7 +618,7 @@ def resumen_por_turno(desde, hasta, linea_codigo=None):
             f"""SELECT t.fecha_turno, t.turno, l.nombre AS linea,
                        count(*) FILTER (WHERE t.estado = 'OK') AS tarimas,
                        count(*) FILTER (WHERE t.estado = 'OK' AND NOT t.completa) AS incompletas,
-                       coalesce(sum(t.fardos) FILTER (WHERE t.estado = 'OK' AND pr.unidad NOT IN ('bin', 'bolsa')), 0) AS fardos,
+                       coalesce(sum(t.fardos) FILTER (WHERE t.estado = 'OK' AND pr.unidad NOT IN ('bin', 'bolsa', 'tote')), 0) AS fardos,
                        coalesce(sum(t.libras) FILTER (WHERE t.estado = 'OK'), 0) AS libras,
                        count(*) FILTER (WHERE t.estado = 'ANULADA') AS anuladas
                 FROM tarimas t JOIN lineas l ON l.id = t.linea_id

@@ -145,3 +145,13 @@ ALTER TABLE tarimas ADD COLUMN IF NOT EXISTS lote_caja TEXT NOT NULL DEFAULT '';
 -- ---------------------------------------------------------------------------
 ALTER TABLE lineas ADD COLUMN IF NOT EXISTS presentacion_activa_id INTEGER
     REFERENCES presentaciones(id) ON DELETE SET NULL;
+
+-- ---------------------------------------------------------------------------
+-- Versión 6: totes (super sacks) de la Línea 1
+-- ---------------------------------------------------------------------------
+-- unidad 'tote': un super sack por etiqueta; libras_por_bolsa = peso nominal (ej. 2000),
+-- bolsas_por_fardo = 1, fardos_por_tarima = 1. El peso real se captura si es diferente.
+-- Cada tote lleva su número de sello (Seal No.).
+ALTER TABLE tarimas ADD COLUMN IF NOT EXISTS sello TEXT NOT NULL DEFAULT '';
+ALTER TABLE lineas  ADD COLUMN IF NOT EXISTS operador_fin_linea TEXT NOT NULL DEFAULT '';
+ALTER TABLE tarimas ADD COLUMN IF NOT EXISTS operador_fin_linea TEXT NOT NULL DEFAULT '';

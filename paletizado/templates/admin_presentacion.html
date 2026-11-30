@@ -13,7 +13,7 @@
       <input name="codigo_sap" value="{{ p.codigo_sap if p }}" placeholder="25000307" inputmode="numeric"></label>
     <label>Tipo de empaque
       <select name="unidad">
-        {% for v, txt in [("fardo", "Fardo (usa lote de Bale)"), ("caja", "Caja (usa lote de caja)"), ("bin", "Bin (un bin por etiqueta, usa lote de caja)"), ("bolsa", "Bolsa suelta en tarima (ej. 50 lb; poner 1 bolsa por fardo)")] %}
+        {% for v, txt in [("fardo", "Fardo (usa lote de Bale)"), ("caja", "Caja (usa lote de caja)"), ("bin", "Bin (un bin por etiqueta, usa lote de caja)"), ("bolsa", "Bolsa suelta en tarima (ej. 50 lb; poner 1 bolsa por fardo)"), ("tote", "Tote / super sack (1 por etiqueta; libras por bolsa = peso del tote, 1 y 1)")] %}
           <option value="{{ v }}" {{ "selected" if (p.unidad if p else "fardo") == v }}>{{ txt }}</option>
         {% endfor %}
       </select></label>
