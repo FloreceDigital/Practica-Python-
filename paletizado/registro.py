@@ -269,7 +269,7 @@ def guardar_presentacion(datos, lineas_ids, presentacion_id=None):
         Decimal(str(datos["libras_por_bolsa"])),
         int(datos["bolsas_por_fardo"]),
         int(datos["fardos_por_tarima"]),
-        datos.get("unidad") if datos.get("unidad") in ("fardo", "caja", "bin") else "fardo",
+        datos.get("unidad") if datos.get("unidad") in ("fardo", "caja", "bin", "bolsa") else "fardo",
         bool(datos.get("activa")),
     )
     with db.conectar() as con:
@@ -593,7 +593,7 @@ def resumen_por_turno(desde, hasta, linea_codigo=None):
             f"""SELECT t.fecha_turno, t.turno, l.nombre AS linea,
                        count(*) FILTER (WHERE t.estado = 'OK') AS tarimas,
                        count(*) FILTER (WHERE t.estado = 'OK' AND NOT t.completa) AS incompletas,
-                       coalesce(sum(t.fardos) FILTER (WHERE t.estado = 'OK' AND pr.unidad <> 'bin'), 0) AS fardos,
+                       coalesce(sum(t.fardos) FILTER (WHERE t.estado = 'OK' AND pr.unidad NOT IN ('bin', 'bolsa')), 0) AS fardos,
                        coalesce(sum(t.libras) FILTER (WHERE t.estado = 'OK'), 0) AS libras,
                        count(*) FILTER (WHERE t.estado = 'ANULADA') AS anuladas
                 FROM tarimas t JOIN lineas l ON l.id = t.linea_id

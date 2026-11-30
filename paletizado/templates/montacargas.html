@@ -10,17 +10,18 @@
 {% block contenido %}
     {% macro tarjeta(p, activo) %}
       {% set es_bin = p.unidad == "bin" %}
-      {% set palabra = "bolsas" if es_bin else ("cajas" if p.unidad == "caja" else "fardos") %}
-      {% set tipo = {"fardo": "Fardo", "caja": "Caja", "bin": "Bin"}[p.unidad] %}
+      {% set palabra = "bolsas" if es_bin or p.unidad == "bolsa" else ("cajas" if p.unidad == "caja" else "fardos") %}
+      {% set tipo = {"fardo": "Fardo", "caja": "Caja", "bin": "Bin", "bolsa": "Bolsa"}[p.unidad] %}
+      {% set desc = (tipo ~ " de " ~ p.libras_por_bolsa ~ " lb") if p.unidad == "bolsa" else (tipo ~ " · " ~ p.bolsas_por_fardo ~ " bolsas de " ~ p.libras_por_bolsa ~ " lb") %}
       {% set lb = p.fardos_por_tarima * p.bolsas_por_fardo * p.libras_por_bolsa %}
       <button class="presentacion tipo-{{ p.unidad }}{{ ' activo' if activo }}" data-id="{{ p.id }}"
               data-unidad="{{ p.unidad }}" data-nombre="{{ p.nombre }}"
-              data-desc="{{ tipo }} · {{ p.bolsas_por_fardo }} bolsas de {{ p.libras_por_bolsa }} lb"
+              data-desc="{{ desc }}"
               data-max="{{ p.bolsas_por_fardo if es_bin else p.fardos_por_tarima }}"
               data-paso="{{ 10 if es_bin else 1 }}" data-palabra="{{ palabra }}">
         {% if activo %}<div class="etq">Se está corriendo</div>{% endif %}
         <div class="nombre">{{ p.nombre }}</div>
-        <div class="desc">{{ tipo }} · {{ p.bolsas_por_fardo }} bolsas de {{ p.libras_por_bolsa }} lb</div>
+        <div class="desc">{{ desc }}</div>
         <div class="cant">{% if es_bin %}{{ p.bolsas_por_fardo }} bolsas{% else %}{{ p.fardos_por_tarima }} {{ palabra }} por tarima{% endif %}
           · {{ "{:,.0f}".format(lb) }} lb</div>
       </button>
@@ -263,7 +264,7 @@
 
     function cantidadTexto(t) {
       if (t.unidad === "bin") return t.bolsas + " bolsas";
-      return t.fardos + (t.unidad === "caja" ? " cajas" : " fardos");
+      return t.fardos + (t.unidad === "caja" ? " cajas" : t.unidad === "bolsa" ? " bolsas" : " fardos");
     }
 
     function abrirEtiqueta(folio) {

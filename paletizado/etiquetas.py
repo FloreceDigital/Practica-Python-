@@ -52,6 +52,8 @@ def zpl(tarima):
     unidad = t.get("unidad", "fardo")
     if unidad == "bin":
         cantidad, extra = f"Bolsas: {t['bolsas']}", f"Caja: {t.get('lote_caja') or '-'}"
+    elif unidad == "bolsa":
+        cantidad, extra = f"Bolsas: {t['bolsas']}", f"Peso: {t['libras']} lb"
     else:
         cantidad = f"{'Cajas' if unidad == 'caja' else 'Fardos'}: {t['fardos']}"
         extra = f"Bolsas: {t['bolsas']}"
