@@ -20,6 +20,8 @@ from flask import (
     Flask, Response, abort, jsonify, redirect, render_template, request, send_file, url_for,
 )
 
+import psycopg
+
 import config
 import etiquetas
 import registro
@@ -139,11 +141,20 @@ def menu():
         for l in registro.lineas()
     ]
     generales = [
-        enlace("Inicio (elige puesto y línea)", "/"),
         enlace("Resumen y Excel", "/resumen"),
         enlace("Administración", "/admin"),
     ]
-    return render_template("menu.html", lineas=lineas, generales=generales, base=base)
+    return render_template("menu.html", inicio=enlace("Inicio", "/"), lineas=lineas,
+                           generales=generales, base=base)
+
+
+@app.errorhandler(psycopg.OperationalError)
+def sin_base_de_datos(error):
+    """Si PostgreSQL está apagado, un aviso claro en vez de 'Internal Server Error'."""
+    app.logger.error("Sin conexión a la base de datos: %s", error)
+    if request.path.startswith("/api/"):
+        return jsonify(error="No hay conexión con la base de datos. Avisa a TI."), 503
+    return render_template("sin_base.html"), 503
 
 
 # --- Operador y supervisión ---------------------------------------------------

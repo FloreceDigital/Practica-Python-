@@ -9,6 +9,14 @@
     cámara, abre la página y en el menú del navegador elige <b>«Agregar a pantalla de inicio»</b>:
     queda como una app y ya no hay que escribir la dirección.</p>
 
+  <a class="menu-inicio" href="{{ inicio.ruta }}">
+    <img src="data:image/png;base64,{{ inicio.qr }}" alt="Código QR del inicio">
+    <span><span class="t">Inicio</span>
+      <span class="d">La entrada para todos: elige tu puesto y tu línea. Úsalo en las tablets que se comparten.</span></span>
+  </a>
+
+  <h2>Accesos directos por línea</h2>
+  <p class="nota">Para las tablets que siempre están en la misma línea: abren directo su pantalla.</p>
   <div class="menu-grid">
     {% for l in lineas %}
       <section class="menu-linea">

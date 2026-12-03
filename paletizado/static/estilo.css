@@ -283,3 +283,9 @@ button.enlace.anular { color: var(--rojo); }
 .chip-ok { background: #173a26; color: #5fd38d; }
 .chip-esp { background: #3d3115; color: #f2b84b; }
 .chip-sin { background: #262b34; color: #9aa4b2; }
+.menu-inicio { display: flex; align-items: center; gap: 20px; background: #fff; color: #111; text-decoration: none;
+  border-radius: var(--radio); padding: 16px 20px; margin: 16px 0 24px; max-width: 760px; }
+.menu-inicio img { width: 160px; height: 160px; flex: none; image-rendering: pixelated; }
+.menu-inicio .t { display: block; font-size: 1.8rem; font-weight: 800; }
+.menu-inicio .d { display: block; font-size: 1.05rem; color: #444; }
+@media (max-width: 520px) { .menu-inicio { flex-direction: column; text-align: center; } }

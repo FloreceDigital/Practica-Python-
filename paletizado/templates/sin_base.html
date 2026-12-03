@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block meta %}<meta http-equiv="refresh" content="20">{% endblock %}
+{% block titulo %}Sin conexión{% endblock %}
+{% block barra %}<h1>Registro de tarimas</h1>{% endblock %}
+{% block contenido %}
+  <div class="esperando">
+    <div class="esperando-icono" aria-hidden="true">⚠️</div>
+    <p class="esperando-titulo">No hay conexión con la base de datos</p>
+    <p class="esperando-texto">Avisa a TI. Esta pantalla vuelve a intentar sola cada 20 segundos.</p>
+    <p class="esperando-texto">TI: revisar en la PC que el servicio de PostgreSQL esté corriendo (Servicios → postgresql-x64-16).</p>
+  </div>
+{% endblock %}
