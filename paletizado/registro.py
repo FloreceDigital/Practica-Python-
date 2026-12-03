@@ -2,6 +2,7 @@
 Toda la lógica de tarimas, líneas, presentaciones y personal sobre PostgreSQL.
 """
 
+import hashlib
 import io
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -157,6 +158,26 @@ def guardar_corrida(codigo, datos, estibadores):
                 codigo,
             ),
         )
+
+
+def version_linea(codigo):
+    """Huella de lo que muestra la tablet del montacargas (producto activo, datos de la
+    corrida, presentaciones y última tarima). Si cambia, la tablet se recarga sola."""
+    with db.conectar() as con:
+        fila = con.execute(
+            """SELECT l.presentacion_activa_id, l.color_actual, l.lote_actual, l.lote_film,
+                      l.lote_bale, l.lote_caja, l.operador_produccion, l.supervisor,
+                      l.estibadores, l.operador_fin_linea, l.activa, l.ultimo_folio,
+                      (SELECT string_agg(lp.presentacion_id::text || ':' || p.activa::text, ','
+                                         ORDER BY lp.presentacion_id)
+                       FROM linea_presentacion lp JOIN presentaciones p ON p.id = lp.presentacion_id
+                       WHERE lp.linea_id = l.id) AS presentaciones
+               FROM lineas l WHERE l.codigo = %s""",
+            (codigo,),
+        ).fetchone()
+    if fila is None:
+        return None
+    return hashlib.sha1(repr(tuple(fila.values())).encode()).hexdigest()[:12]
 
 
 def lotes_material_recientes(columna, dias=60):

@@ -24,6 +24,14 @@ def texto_qr(tarima):
     )
 
 
+def qr_de_texto(texto):
+    """QR de cualquier texto (por ejemplo una dirección), como PNG en base64."""
+    imagen = qrcode.make(texto, box_size=6, border=2)
+    buffer = io.BytesIO()
+    imagen.save(buffer, format="PNG")
+    return base64.b64encode(buffer.getvalue()).decode()
+
+
 def qr_base64(tarima):
     """Imagen PNG del QR en base64, para mostrarla en la etiqueta HTML."""
     imagen = qrcode.make(texto_qr(tarima), box_size=8, border=1)

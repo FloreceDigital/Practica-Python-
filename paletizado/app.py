@@ -13,6 +13,7 @@ Luego en la tablet abrir:  http://IP-DEL-SERVIDOR:5000
 """
 
 import hmac
+import socket
 from datetime import date, datetime, timedelta
 
 from flask import (
@@ -66,7 +67,52 @@ def montacargas(codigo):
         total=totales.get(linea["id"], {}).get("tarimas", 0),
         ultima=next((t for t in registro.ultimas(linea["id"], 5) if t["estado"] == "OK"), None),
         varias_lineas=len(registro.lineas()) > 1,
+        version=registro.version_linea(codigo),
     )
+
+
+@app.get("/api/linea/<codigo>/version")
+def api_version_linea(codigo):
+    """La tablet lo consulta cada pocos segundos para saber si el operador cambió algo."""
+    version = registro.version_linea(codigo)
+    if version is None:
+        abort(404)
+    return jsonify(version=version)
+
+
+def _ip_de_la_red():
+    """IP de esta PC en la red de la planta (no manda nada por la red)."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sk:
+            sk.connect(("10.255.255.255", 1))
+            ip = sk.getsockname()[0]
+        return None if ip.startswith("127.") else ip
+    except OSError:
+        return None
+
+
+@app.route("/menu")
+def menu():
+    """Todas las pantallas con su código QR, para abrirlas en las tabletas sin escribir la IP."""
+    base = request.host_url.rstrip("/")
+    if request.host.split(":")[0] in ("localhost", "127.0.0.1"):
+        # Abierto en la misma PC: los QR deben llevar la IP de la red para que sirvan en las tabletas
+        ip = _ip_de_la_red()
+        if ip:
+            base = f"{request.scheme}://{ip}:{request.host.split(':')[1] if ':' in request.host else '80'}"
+    def enlace(nombre, ruta):
+        return {"nombre": nombre, "ruta": ruta, "url": base + ruta, "qr": etiquetas.qr_de_texto(base + ruta)}
+    lineas = [
+        {"linea": l, "montacargas": enlace("Montacargas", f"/linea/{l['codigo']}"),
+         "operador": enlace("Operador", f"/operador/{l['codigo']}")}
+        for l in registro.lineas()
+    ]
+    generales = [
+        enlace("Tablet para varias líneas (elige la línea)", "/"),
+        enlace("Resumen y Excel", "/resumen"),
+        enlace("Administración", "/admin"),
+    ]
+    return render_template("menu.html", lineas=lineas, generales=generales, base=base)
 
 
 # --- Operador y supervisión ---------------------------------------------------

@@ -130,6 +130,22 @@
     let ultimo = null;        // folio de la última tarima
     let regresoAuto = null;
     const CLAVE_TURNO = {{ clave_turno|tojson }};
+    const VERSION = {{ version|tojson }};
+
+    // Si el operador cambia el producto o los datos de la corrida, la tablet se
+    // actualiza sola. Solo recarga mientras está en la pantalla de elegir producto,
+    // nunca a media impresión.
+    setInterval(async () => {
+      if (document.hidden || $("paso-elegir").classList.contains("oculto")) return;
+      try {
+        const r = await fetch("/api/linea/" + encodeURIComponent(LINEA) + "/version", { cache: "no-store" });
+        if (!r.ok) return;
+        const { version } = await r.json();
+        if (version !== VERSION && !$("paso-elegir").classList.contains("oculto")) {
+          location.replace(location.pathname + (VOLVER === "/" ? "?volver=/" : ""));
+        }
+      } catch (e) { /* sin red: se intenta otra vez en unos segundos */ }
+    }, 5000);
 
     // El nombre del montacarguista se guarda en la tablet y se vuelve a
     // preguntar cuando cambia el turno.

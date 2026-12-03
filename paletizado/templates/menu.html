@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block titulo %}Tarimas - Menú{% endblock %}
+{% block barra %}
+  <h1>Registro de tarimas · Menú</h1>
+  <span class="dato">{{ base }}</span>
+{% endblock %}
+{% block contenido %}
+  <p class="nota">Toca un botón para abrir la pantalla. En una tablet o celular, escanea el código QR con la
+    cámara, abre la página y en el menú del navegador elige <b>«Agregar a pantalla de inicio»</b>:
+    queda como una app y ya no hay que escribir la dirección.</p>
+
+  <div class="menu-grid">
+    {% for l in lineas %}
+      <section class="menu-linea">
+        <h2>{{ l.linea.nombre }}</h2>
+        <div class="menu-enlaces">
+          {% for e in [l.montacargas, l.operador] %}
+            <a class="menu-enlace" href="{{ e.ruta }}">
+              <img src="data:image/png;base64,{{ e.qr }}" alt="Código QR de {{ e.nombre }} {{ l.linea.nombre }}">
+              <span>{{ e.nombre }}</span>
+            </a>
+          {% endfor %}
+        </div>
+      </section>
+    {% endfor %}
+  </div>
+
+  <h2>Generales</h2>
+  <div class="menu-enlaces">
+    {% for e in generales %}
+      <a class="menu-enlace" href="{{ e.ruta }}">
+        <img src="data:image/png;base64,{{ e.qr }}" alt="Código QR de {{ e.nombre }}">
+        <span>{{ e.nombre }}</span>
+      </a>
+    {% endfor %}
+  </div>
+  <p class="nota">Los códigos QR llevan la dirección {{ base }}. Si la IP de la PC cambia, vuelve a abrir este menú.</p>
+{% endblock %}

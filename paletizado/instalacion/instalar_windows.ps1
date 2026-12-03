@@ -206,6 +206,12 @@ powercfg /change hibernate-timeout-ac 0 | Out-Null
 Ok "La PC ya no se suspende estando conectada a la corriente"
 
 # --------------------------------------------------------------------------
+Paso "Acceso directo"
+$Acceso = Join-Path ([Environment]::GetFolderPath("CommonDesktopDirectory")) "Registro de tarimas.url"
+Set-Content -Path $Acceso -Encoding ASCII -Value @("[InternetShortcut]", "URL=http://localhost:$Puerto/menu")
+Ok "En el escritorio quedo el acceso 'Registro de tarimas' (abre el menu)"
+
+# --------------------------------------------------------------------------
 Start-Sleep -Seconds 5
 $Ips = Get-NetIPAddress -AddressFamily IPv4 |
     Where-Object { $_.IPAddress -notlike "127.*" -and $_.IPAddress -notlike "169.254.*" } |
@@ -222,6 +228,7 @@ Write-Host "=========================================================" -Foregrou
 Write-Host " Instalacion terminada. $estado"
 Write-Host ""
 foreach ($ip in $Ips) {
+    Write-Host " Menu (con QR):   http://${ip}:$Puerto/menu"
     Write-Host " Tablet Linea 4:  http://${ip}:$Puerto/linea/L4"
     Write-Host " Operador:        http://${ip}:$Puerto/operador/L4"
     Write-Host " Resumen/Excel:   http://${ip}:$Puerto/resumen"
