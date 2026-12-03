@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block meta %}<meta http-equiv="refresh" content="30">{% endblock %}
+{% block titulo %}{{ titulo }} - Elegir línea{% endblock %}
+{% block barra %}
+  <h1>{{ titulo }}</h1>
+  <span class="dato">Turno <b>{{ turno }}</b></span>
+  <a class="cambiar" href="/">← Atrás</a>
+{% endblock %}
+{% block contenido %}
+  {# Paso 2 del inicio: la línea, con su estado para saber si ya se puede imprimir #}
+  <p class="pregunta-inicio">¿En qué línea estás?</p>
+  <div class="lineas-inicio">
+    {% for x in lineas %}
+      <a class="lin-inicio" href="{{ x.url }}">
+        <span class="n">{{ x.linea.nombre }}</span>
+        {% if x.estado == "ok" %}<span class="chip chip-ok">● Lista</span>
+        {% elif x.estado == "esp" %}<span class="chip chip-esp">● Esperando operador</span>
+        {% else %}<span class="chip chip-sin">● Sin productos</span>{% endif %}
+        <span class="p">{{ x.producto or "—" }}{% if x.tarimas %} · {{ x.tarimas }} {{ "tarima" if x.tarimas == 1 else "tarimas" }}{% endif %}</span>
+      </a>
+    {% else %}
+      <p>No hay líneas dadas de alta. Entra a <a href="/admin">Administración</a>.</p>
+    {% endfor %}
+  </div>
+{% endblock %}

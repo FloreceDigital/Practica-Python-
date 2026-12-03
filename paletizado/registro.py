@@ -107,11 +107,12 @@ def _formatear(fila):
     t["completa"] = "SI" if t["completa"] else "NO"
     t["numero_pallet"] = t["numero_pallet"] if t["numero_pallet"] is not None else ""
     t["producto"] = f"{t['codigo_sap']} {t['descripcion']}".strip()
+    t["fecha_turno"] = t["fecha_turno"].isoformat() if t.get("fecha_turno") else ""
     return t
 
 
 _SELECT_TARIMA = """
-    SELECT t.folio, t.fecha_hora, t.turno, l.nombre AS linea, l.codigo AS linea_codigo,
+    SELECT t.folio, t.fecha_hora, t.fecha_turno, t.turno, l.nombre AS linea, l.codigo AS linea_codigo,
            t.presentacion, t.descripcion, t.codigo_sap, t.lote, t.numero_pallet,
            t.fardos, t.bolsas, t.libras, t.completa, t.estado, t.color,
            t.lote_film, t.lote_bale, t.lote_caja, t.sello, t.operador_fin_linea, pr.unidad, t.operador_produccion, t.montacarguista,

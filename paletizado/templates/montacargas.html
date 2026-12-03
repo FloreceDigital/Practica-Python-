@@ -5,7 +5,7 @@
   <h1>{{ linea.nombre }}</h1>
   <span class="dato">Turno {{ turno }}: <b>{{ total }}</b> tarimas</span>
   <button class="cambiar" id="btn-quien" type="button">Montacargas: <b id="quien-nombre">—</b></button>
-  {% if varias_lineas %}<a class="cambiar" href="/">Cambiar línea</a>{% endif %}
+  <a class="cambiar" href="/">← Inicio</a>
 {% endblock %}
 {% block contenido %}
     {% macro tarjeta(p, activo) %}

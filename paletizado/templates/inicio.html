@@ -1,21 +1,25 @@
 {% extends "base.html" %}
-{% block titulo %}Tarimas - Elegir línea{% endblock %}
+{% block titulo %}Registro de tarimas{% endblock %}
 {% block barra %}
   <h1>Registro de tarimas</h1>
   <span class="dato">Turno <b>{{ turno }}</b></span>
 {% endblock %}
 {% block contenido %}
-  <p class="pregunta">¿De qué línea es la tarima?</p>
-  <div class="presentaciones lineas">
-    {% for l in lineas %}
-      <a class="presentacion" href="{{ url_for('montacargas', codigo=l.codigo, volver='/') }}">
-        <div class="nombre">{{ l.nombre }}</div>
-        <div class="cant"><span>{{ totales.get(l.id, {}).get('tarimas', 0) }} tarimas este turno</span>
-          {% if l.lote_actual %}<br><span>Lote {{ l.lote_actual }}</span>{% endif %}</div>
-      </a>
-    {% else %}
-      <p>No hay líneas dadas de alta. Entra a <a href="/admin">/admin</a>.</p>
-    {% endfor %}
+  {# Paso 1 del inicio: una sola pregunta, botones grandes #}
+  <p class="pregunta-inicio">¿Cuál es tu puesto?</p>
+  <div class="puestos">
+    <a class="puesto" href="{{ url_for('elegir_linea', puesto='montacargas') }}">
+      <svg viewBox="0 0 52 52" aria-hidden="true"><rect x="4" y="18" width="24" height="18" rx="3" fill="#E0A33A"/><rect x="10" y="10" width="12" height="10" rx="2" fill="none" stroke="#E0A33A" stroke-width="3"/><rect x="30" y="6" width="4" height="34" fill="#9aa4b2"/><rect x="34" y="34" width="14" height="4" fill="#9aa4b2"/><circle cx="11" cy="40" r="5" fill="#e9edf2"/><circle cx="24" cy="40" r="5" fill="#e9edf2"/></svg>
+      <span><span class="t">Montacargas</span><span class="d">Pongo las etiquetas a las tarimas</span></span>
+    </a>
+    <a class="puesto" href="{{ url_for('elegir_linea', puesto='operador') }}">
+      <svg viewBox="0 0 52 52" aria-hidden="true"><rect x="8" y="6" width="36" height="42" rx="5" fill="#2b5fa8"/><rect x="18" y="3" width="16" height="8" rx="3" fill="#e9edf2"/><rect x="15" y="18" width="22" height="4" rx="2" fill="#e9edf2"/><rect x="15" y="27" width="22" height="4" rx="2" fill="#e9edf2"/><rect x="15" y="36" width="14" height="4" rx="2" fill="#e9edf2"/></svg>
+      <span><span class="t">Operador de línea</span><span class="d">Lleno los datos de la corrida</span></span>
+    </a>
+    <a class="puesto" href="{{ url_for('resumen') }}">
+      <svg viewBox="0 0 52 52" aria-hidden="true"><rect x="6" y="30" width="8" height="16" rx="2" fill="#5fd38d"/><rect x="19" y="20" width="8" height="26" rx="2" fill="#5fd38d"/><rect x="32" y="10" width="8" height="36" rx="2" fill="#5fd38d"/><rect x="4" y="46" width="44" height="3" fill="#9aa4b2"/></svg>
+      <span><span class="t">Supervisión</span><span class="d">Resumen del turno y Excel</span></span>
+    </a>
   </div>
-  <p class="nota"><a href="/menu">Menú con todas las pantallas (operador, resumen, administración y códigos QR)</a></p>
+  <p class="nota pie-inicio"><a href="/menu">Códigos QR para las tabletas</a> · <a href="/admin">Administración</a></p>
 {% endblock %}

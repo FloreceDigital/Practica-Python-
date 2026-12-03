@@ -39,11 +39,37 @@ def hora12(hhmmss):
 
 @app.route("/")
 def inicio():
-    activas = registro.lineas()
-    if len(activas) == 1:
-        return redirect(url_for("montacargas", codigo=activas[0]["codigo"]))
+    """Pantalla de inicio: ¿cuál es tu puesto? (montacargas, operador o supervisión)."""
+    turno, _ = registro.resumen_turno()
+    return render_template("inicio.html", turno=turno)
+
+
+PUESTOS = {"montacargas": "Montacargas", "operador": "Operador de línea"}
+
+
+@app.route("/elegir/<puesto>")
+def elegir_linea(puesto):
+    """Segundo paso del inicio: ¿en qué línea estás? Cada línea muestra si está lista
+    o si todavía espera a que el operador llene la corrida."""
+    if puesto not in PUESTOS:
+        abort(404)
     turno, totales = registro.resumen_turno()
-    return render_template("inicio.html", lineas=activas, turno=turno, totales=totales)
+    lineas = []
+    for l in registro.lineas():
+        presentaciones = registro.presentaciones_de_linea(l["id"])
+        activa = next((p for p in presentaciones if p["id"] == l["presentacion_activa_id"]), None)
+        if not presentaciones:
+            estado = "sin"
+        elif registro.faltantes_corrida(l, activa):
+            estado = "esp"
+        else:
+            estado = "ok"
+        lineas.append({
+            "linea": l, "estado": estado, "producto": activa["nombre"] if activa else "",
+            "tarimas": totales.get(l["id"], {}).get("tarimas", 0),
+            "url": url_for("montacargas" if puesto == "montacargas" else "operador", codigo=l["codigo"]),
+        })
+    return render_template("elegir_linea.html", puesto=puesto, titulo=PUESTOS[puesto], lineas=lineas, turno=turno)
 
 
 @app.route("/linea/<codigo>")
@@ -67,7 +93,10 @@ def montacargas(codigo):
         turno=turno,
         clave_turno=f"{registro.inicio_turno(ahora):%Y-%m-%d}-{turno}",
         total=totales.get(linea["id"], {}).get("tarimas", 0),
-        ultima=next((t for t in registro.ultimas(linea["id"], 5) if t["estado"] == "OK"), None),
+        # Reimprimir solo la última del turno actual (una de otro turno confunde)
+        ultima=next((t for t in registro.ultimas(linea["id"], 5)
+                     if t["estado"] == "OK" and t["turno"] == turno
+                     and t["fecha_turno"] == f"{registro.inicio_turno(ahora):%Y-%m-%d}"), None),
         varias_lineas=len(registro.lineas()) > 1,
         version=registro.version_linea(codigo),
     )
@@ -110,7 +139,7 @@ def menu():
         for l in registro.lineas()
     ]
     generales = [
-        enlace("Tablet para varias líneas (elige la línea)", "/"),
+        enlace("Inicio (elige puesto y línea)", "/"),
         enlace("Resumen y Excel", "/resumen"),
         enlace("Administración", "/admin"),
     ]

@@ -260,3 +260,26 @@ button.enlace.anular { color: var(--rojo); }
 .esperando-texto { font-size: 1.2rem; color: var(--tenue); margin: 6px 0; }
 .esperando-faltan { list-style: none; padding: 0; margin: 14px 0; font-size: 1.25rem; }
 .esperando-faltan li { margin: 4px 0; }
+
+/* Inicio: ¿cuál es tu puesto? y ¿en qué línea estás? */
+.pregunta-inicio { font-size: 1.8rem; font-weight: 800; margin: 8px 0 16px; }
+.puestos { display: grid; gap: 14px; max-width: 760px; }
+.puesto { display: flex; align-items: center; gap: 18px; background: var(--panel); border: 2px solid #2e3540;
+  border-radius: var(--radio); padding: 18px 20px; color: var(--texto); text-decoration: none; min-height: 100px; }
+.puesto:hover, .puesto:focus-visible { border-color: var(--c-fardo); outline: none; }
+.puesto:active { transform: scale(.99); }
+.puesto svg { flex: none; width: 60px; height: 60px; }
+.puesto .t { display: block; font-size: 1.6rem; font-weight: 800; }
+.puesto .d { display: block; font-size: 1.05rem; color: var(--tenue); }
+.pie-inicio { margin-top: 22px; }
+.pie-inicio a { color: var(--tenue); }
+.lineas-inicio { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 12px; }
+.lin-inicio { display: flex; flex-direction: column; gap: 6px; background: var(--panel); border: 2px solid #2e3540;
+  border-radius: var(--radio); padding: 16px; color: var(--texto); text-decoration: none; min-height: 120px; }
+.lin-inicio:hover, .lin-inicio:focus-visible { border-color: var(--c-fardo); outline: none; }
+.lin-inicio .n { font-size: 1.6rem; font-weight: 800; }
+.lin-inicio .p { color: var(--tenue); font-size: 1.05rem; }
+.chip { display: inline-block; width: max-content; font-size: .95rem; font-weight: 700; border-radius: 99px; padding: 3px 12px; }
+.chip-ok { background: #173a26; color: #5fd38d; }
+.chip-esp { background: #3d3115; color: #f2b84b; }
+.chip-sin { background: #262b34; color: #9aa4b2; }
