@@ -15,6 +15,7 @@ Luego en la tablet abrir:  http://IP-DEL-SERVIDOR:5000
 import hmac
 import socket
 from datetime import date, datetime, timedelta
+from urllib.parse import unquote
 
 from flask import (
     Flask, Response, abort, jsonify, redirect, render_template, request, send_file, url_for,
@@ -22,6 +23,7 @@ from flask import (
 
 import psycopg
 
+import checklists
 import config
 import etiquetas
 import registro
@@ -62,6 +64,10 @@ def elegir_linea(puesto):
         activa = next((p for p in presentaciones if p["id"] == l["presentacion_activa_id"]), None)
         if not presentaciones:
             estado = "sin"
+        elif l["asignado_turno"] != registro.clave_turno() or activa is None:
+            estado = "sup"  # falta que el supervisor la asigne en este turno
+        elif checklists.estado_linea(l["id"])["estado"] == "cerrada":
+            estado = "cerrada"
         elif registro.faltantes_corrida(l, activa):
             estado = "esp"
         else:
@@ -88,12 +94,15 @@ def montacargas(codigo):
         linea=linea,
         lote=registro.lote_de_linea(linea, ahora),
         presentaciones=presentaciones,
-        # Solo se imprime el producto que indicó el operador, y solo cuando llenó la corrida
+        # Solo se imprime el producto que asignó el supervisor, con la línea arrancada
         activa=activa,
         faltan=registro.faltantes_corrida(linea, activa),
+        espera_supervisor=linea["asignado_turno"] != registro.clave_turno(ahora),
         montacarguistas=[p["nombre"] for p in registro.personas("montacargas")],
+        # Quién ya hizo su checklist de arranque en este turno (los demás tienen que hacerlo)
+        listos=checklists.personas_activas("montacargas", ahora),
         turno=turno,
-        clave_turno=f"{registro.inicio_turno(ahora):%Y-%m-%d}-{turno}",
+        clave_turno=registro.clave_turno(ahora),
         total=totales.get(linea["id"], {}).get("tarimas", 0),
         # Reimprimir solo la última del turno actual (una de otro turno confunde)
         ultima=next((t for t in registro.ultimas(linea["id"], 5)
@@ -141,6 +150,7 @@ def menu():
         for l in registro.lineas()
     ]
     generales = [
+        enlace("Supervisor", "/supervisor"),
         enlace("Resumen y Excel", "/resumen"),
         enlace("Administración", "/admin"),
     ]
@@ -164,24 +174,33 @@ def operador(codigo):
     linea = registro.linea_por_codigo(codigo)
     if linea is None:
         abort(404)
+    asignada = linea["asignado_turno"] == registro.clave_turno()
+    estado = checklists.estado_linea(linea["id"])
     if request.method == "POST":
-        registro.guardar_corrida(codigo, request.form, request.form.getlist("estibadores"))
+        if not asignada or estado["estado"] != "abierta":
+            return redirect(url_for("operador", codigo=codigo))
+        registro.guardar_corrida(codigo, request.form)
         return redirect(url_for("operador", codigo=codigo, guardado=1))
 
+    # Sin arranque de línea en el turno no se capturan datos: primero el checklist
+    if asignada and estado["estado"] == "sin_arranque":
+        return redirect(url_for("checklist", rol="operador", tipo="arranque", linea=codigo,
+                                persona=linea["operador_produccion"],
+                                volver=url_for("operador", codigo=codigo)))
+
     turno, totales = registro.resumen_turno()
+    presentaciones = registro.presentaciones_de_linea(linea["id"])
+    activa = next((p for p in presentaciones if p["id"] == linea["presentacion_activa_id"]), None)
     return render_template(
         "operador.html",
         linea=linea,
+        asignada=asignada,
+        estado=estado,
+        activa=activa,
+        faltan=registro.faltantes_corrida(linea, activa),
         lote_auto=registro.lote_automatico(datetime.now()),
-        usa_tote=any(p["unidad"] == "tote" for p in registro.presentaciones_de_linea(linea["id"])),
-        usa_caja=any(p["unidad"] in ("caja", "bin") for p in registro.presentaciones_de_linea(linea["id"])),
-        presentaciones=registro.presentaciones_de_linea(linea["id"]),
         lote=registro.lote_de_linea(linea),
         guardado=request.args.get("guardado") == "1",
-        operadores=[p["nombre"] for p in registro.personas("operador")],
-        supervisores=[p["nombre"] for p in registro.personas("supervisor")],
-        estibadores=[p["nombre"] for p in registro.personas("estibador")],
-        estibadores_actuales=[e.strip() for e in linea["estibadores"].split(",") if e.strip()],
         lotes_film=registro.lotes_material_recientes("lote_film"),
         lotes_bale=registro.lotes_material_recientes("lote_bale"),
         turno=turno,
@@ -191,6 +210,109 @@ def operador(codigo):
         sheets_activo=sheets.activo(),
         sheets_pendientes=sheets.pendientes(),
     )
+
+
+# --- Checklists ---------------------------------------------------------------
+
+def _volver_seguro(ruta, defecto="/"):
+    """Solo rutas de esta misma app (evita mandar a otra página)."""
+    return ruta if ruta and ruta.startswith("/") and not ruta.startswith("//") else defecto
+
+
+@app.route("/checklist/<rol>/<tipo>")
+def checklist(rol, tipo):
+    if rol not in checklists.PUESTOS or tipo not in ("arranque", "cierre"):
+        abort(404)
+    linea = None
+    if rol == "operador":
+        linea = registro.linea_por_codigo(request.args.get("linea", ""))
+        if linea is None:
+            abort(404)
+    turno, _ = registro.resumen_turno()
+    return render_template(
+        "checklist.html",
+        rol=rol, tipo=tipo, linea=linea,
+        puesto=checklists.PUESTOS[rol],
+        titulo=checklists.nombre_tipo(rol, tipo),
+        puntos=checklists.puntos(rol, tipo),
+        nombres=[p["nombre"] for p in registro.personas(rol)],
+        persona=request.args.get("persona", "").strip(),
+        # Quien ya hizo su arranque en el turno no lo repite al cambiar de tablet
+        activas=checklists.personas_activas(rol) if rol != "operador" else [],
+        volver=_volver_seguro(request.args.get("volver", ""), "/"),
+        turno=turno,
+        clave_turno=registro.clave_turno(),
+    )
+
+
+@app.post("/api/checklist")
+def api_checklist():
+    datos = request.get_json(force=True)
+    try:
+        checklist_id = checklists.guardar(
+            str(datos.get("rol", "")), str(datos.get("tipo", "")), str(datos.get("persona", "")),
+            datos.get("respuestas") or [], linea_codigo=str(datos.get("linea") or ""),
+            comentarios=str(datos.get("comentarios", "")),
+        )
+    except checklists.ErrorChecklist as error:
+        return jsonify(error=str(error)), 400
+    return jsonify(ok=True, id=checklist_id)
+
+
+# --- Supervisor ---------------------------------------------------------------
+
+@app.route("/supervisor")
+def supervisor():
+    """El supervisor (con su arranque de turno hecho) asigna a cada línea el producto,
+    el operador y los auxiliares, y ve cómo va cada una."""
+    nombre = unquote(request.cookies.get("supervisor", "")).strip()
+    if not checklists.persona_activa("supervisor", nombre):
+        return redirect(url_for("checklist", rol="supervisor", tipo="arranque", volver="/supervisor"))
+    turno, totales = registro.resumen_turno()
+    clave = registro.clave_turno()
+    tarjetas = []
+    for l in registro.lineas():
+        presentaciones = registro.presentaciones_de_linea(l["id"])
+        activa = next((p for p in presentaciones if p["id"] == l["presentacion_activa_id"]), None)
+        tarjetas.append({
+            "linea": l,
+            "presentaciones": presentaciones,
+            "activa": activa,
+            "asignada": l["asignado_turno"] == clave,
+            "usa_tote": any(p["unidad"] == "tote" for p in presentaciones),
+            "estibadores": [e.strip() for e in l["estibadores"].split(",") if e.strip()],
+            "estado": checklists.estado_linea(l["id"]),
+            "faltan": registro.faltantes_corrida(l, activa),
+            "tarimas": totales.get(l["id"], {}).get("tarimas", 0),
+        })
+    return render_template(
+        "supervisor.html",
+        nombre=nombre,
+        tarjetas=tarjetas,
+        turno=turno,
+        operadores=[p["nombre"] for p in registro.personas("operador")],
+        estibadores=[p["nombre"] for p in registro.personas("estibador")],
+        montacargas=checklists.personas_activas("montacargas"),
+        checklists_turno=checklists.del_turno(),
+        guardada=request.args.get("guardada", ""),
+        error=request.args.get("error", ""),
+    )
+
+
+@app.post("/supervisor/asignar/<codigo>")
+def supervisor_asignar(codigo):
+    nombre = unquote(request.cookies.get("supervisor", "")).strip()
+    if not checklists.persona_activa("supervisor", nombre):
+        return redirect(url_for("supervisor"))
+    f = request.form
+    presentacion = int(f["presentacion"]) if f.get("presentacion", "").isdigit() else None
+    estibadores = [e for v in f.getlist("estibadores") for e in v.split(",")]
+    try:
+        registro.asignar_linea(codigo, presentacion, f.get("operador", ""), estibadores,
+                               nombre, f.get("operador_fin_linea", ""))
+    except registro.ErrorRegistro as error:
+        return redirect(url_for("supervisor", error=f"{codigo}: {error}") + f"#{codigo}")
+    return redirect(url_for("supervisor", guardada=codigo) + f"#{codigo}")
 
 
 @app.route("/operador")
@@ -210,6 +332,7 @@ def resumen():
     return render_template(
         "resumen.html",
         lineas=todas,
+        checklists_turno=checklists.del_turno(),
         turno=turno,
         totales=totales,
         general=general,
@@ -410,6 +533,32 @@ def admin_presentacion(presentacion_id=None):
         lineas=registro.lineas(solo_activas=False),
         asignadas=asignadas,
     )
+
+
+@app.route("/admin/checklists", methods=["GET", "POST"])
+def admin_checklists():
+    if request.method == "POST":
+        try:
+            for texto in request.form.get("textos", "").splitlines():
+                if texto.strip():
+                    checklists.agregar_punto(request.form.get("rol", ""), request.form.get("tipo", ""), texto)
+        except checklists.ErrorChecklist as error:
+            return redirect(url_for("admin_checklists", mensaje=str(error)))
+        return redirect(url_for("admin_checklists", mensaje="Puntos agregados"))
+    return render_template(
+        "admin_checklists.html",
+        puntos=checklists.puntos(solo_activos=False),
+        puestos=checklists.PUESTOS,
+        tipos=checklists.TIPOS,
+        mensaje=request.args.get("mensaje", ""),
+    )
+
+
+@app.post("/admin/checklists/<int:punto_id>/activo")
+def admin_checklist_activo(punto_id):
+    checklists.cambiar_punto_activo(punto_id, request.form.get("activo") == "1")
+    return redirect(url_for("admin_checklists"))
+
 
 
 if __name__ == "__main__":

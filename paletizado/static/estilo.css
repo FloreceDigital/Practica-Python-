@@ -289,3 +289,55 @@ button.enlace.anular { color: var(--rojo); }
 .menu-inicio .t { display: block; font-size: 1.8rem; font-weight: 800; }
 .menu-inicio .d { display: block; font-size: 1.05rem; color: #444; }
 @media (max-width: 520px) { .menu-inicio { flex-direction: column; text-align: center; } }
+
+/* --- Checklists ---------------------------------------------------------- */
+.ck-quien { font-size: 1.15rem; margin: 0 0 8px; }
+.ck-lista { list-style: none; padding: 0; margin: 16px 0; display: grid; gap: 12px; counter-reset: ck; }
+.ck-punto { background: var(--panel); border: 2px solid var(--borde); border-radius: var(--radio); padding: 14px 16px;
+  display: grid; grid-template-columns: 1fr auto; gap: 10px 16px; align-items: center; counter-increment: ck; }
+.ck-punto.ck-falta { border-color: var(--rojo); }
+.ck-texto { font-size: 1.2rem; }
+.ck-texto::before { content: counter(ck) ". "; color: var(--tenue); }
+.ck-botones { display: flex; gap: 10px; }
+.ck-botones button { min-width: 84px; min-height: 60px; font-size: 1.3rem; font-weight: 800; border-radius: 12px;
+  background: var(--fondo); border: 2px solid var(--borde); }
+.ck-si.sel { background: var(--verde); border-color: var(--verde); }
+.ck-no.sel { background: var(--rojo); border-color: var(--rojo); }
+.ck-nota { grid-column: 1 / -1; display: grid; gap: 6px; color: var(--amarillo); }
+.ck-nota input, .ck-comentarios input { font: inherit; font-size: 1.1rem; padding: 12px; border-radius: 10px;
+  border: 2px solid var(--borde); background: var(--fondo); color: var(--texto); width: 100%; }
+.ck-comentarios { display: grid; gap: 6px; color: var(--tenue); margin-bottom: 12px; }
+.ck-punto-vacio { color: var(--tenue); }
+.error { color: var(--rojo); min-height: 1.2em; font-size: 1.1rem; }
+.aviso-alerta { border-left-color: var(--rojo); }
+@media (max-width: 560px) { .ck-punto { grid-template-columns: 1fr; } }
+
+/* --- Supervisor ------------------------------------------------------------ */
+.sup-lineas { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 14px; }
+.sup-linea { background: var(--panel); border: 2px solid var(--borde); border-radius: var(--radio); padding: 14px 16px;
+  display: grid; gap: 10px; align-content: start; scroll-margin-top: 80px; }
+.sup-linea.guardada { border-color: var(--verde); }
+.sup-cab { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sup-cab .n { font-size: 1.5rem; font-weight: 800; }
+.sup-linea label { display: grid; gap: 4px; color: var(--tenue); }
+.sup-linea select, .sup-linea input:not([type=checkbox]) { font: inherit; font-size: 1.05rem; padding: 10px; border-radius: 10px;
+  border: 2px solid var(--borde); background: var(--fondo); color: var(--texto); width: 100%; min-width: 0; }
+.sup-aux { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.sup-aux label.check { color: var(--texto); }
+.sup-linea button[type=submit] { min-height: 52px; font-size: 1.1rem; font-weight: 700; border-radius: 10px;
+  border: none; background: var(--verde); color: #fff; }
+.sup-estado { font-size: 0.95rem; color: var(--tenue); margin: 0; }
+.sup-estado b { color: var(--texto); }
+.chip-cerrada { background: #3a2a2a; color: #ff9b9b; }
+.asignado { background: var(--panel); border-radius: var(--radio); padding: 12px 16px; display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 8px 20px; max-width: 900px; }
+.asignado div { display: grid; }
+.asignado span { color: var(--tenue); font-size: 0.9rem; }
+.acciones-turno { display: flex; flex-wrap: wrap; gap: 10px; margin: 10px 0; }
+tr.con-falla td { color: var(--amarillo); }
+a.btn-grande { text-decoration: none; text-align: center; margin-top: 16px; }
+.sup-aux label.check { display: flex; align-items: center; gap: 8px; }
+.sup-aux input[type=checkbox] { width: 22px; height: 22px; }
+.ck-quien .btn-texto { padding: 6px 12px; margin-left: 6px; }
+[hidden] { display: none !important; }
+.tabla-ck td:last-child { white-space: normal; min-width: 260px; }

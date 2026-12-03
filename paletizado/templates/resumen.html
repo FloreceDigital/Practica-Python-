@@ -5,6 +5,7 @@
   <h1>Resumen de líneas</h1>
   <span class="dato">Turno <b>{{ turno }}</b></span>
   {% include "_estado_sheets.html" %}
+  <a class="cambiar" href="/supervisor">Supervisor</a>
   <a class="cambiar" href="/admin">Administrar</a>
   <a class="cambiar" href="/">← Inicio</a>
 {% endblock %}
@@ -32,6 +33,9 @@
       </tbody>
     </table>
   </div>
+
+  <h2>Checklists del turno</h2>
+  {% include "_tabla_checklists.html" %}
 
   <h2>Descargar Excel</h2>
   <form class="filtros" action="/excel">

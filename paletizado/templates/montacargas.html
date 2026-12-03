@@ -5,6 +5,7 @@
   <h1>{{ linea.nombre }}</h1>
   <span class="dato">Turno {{ turno }}: <b>{{ total }}</b> tarimas</span>
   <button class="cambiar" id="btn-quien" type="button">Montacargas: <b id="quien-nombre">—</b></button>
+  <button class="cambiar" id="btn-cierre-mc" type="button">Cierre (checklist)</button>
   <a class="cambiar" href="/">← Inicio</a>
 {% endblock %}
 {% block contenido %}
@@ -47,15 +48,15 @@
       {% if activa and not faltan %}
         <p class="pregunta">Cuando se llene una tarima, toca el producto:</p>
         <div class="presentaciones uno">{{ tarjeta(activa, True) }}</div>
-        <p class="nota">¿No es este producto? Avisa al operador de la línea para que lo cambie.</p>
+        <p class="nota">¿No es este producto? Avisa al supervisor para que lo cambie.</p>
       {% else %}
-        {# Mientras el operador no llene la corrida, no se puede imprimir nada #}
+        {# Mientras el supervisor no asigne la línea y el operador no haga su arranque, no se imprime nada #}
         <div class="esperando">
           <div class="esperando-icono" aria-hidden="true">⏳</div>
-          <p class="esperando-titulo">Esperando al operador</p>
-          <p class="esperando-texto">Todavía no se puede imprimir. El operador de la línea tiene que llenar los datos de la corrida.</p>
+          <p class="esperando-titulo">{{ "Esperando al supervisor" if espera_supervisor else "Esperando al operador" }}</p>
+          <p class="esperando-texto">Todavía no se puede imprimir en esta línea.</p>
           <ul class="esperando-faltan">{% for f in faltan %}<li>Falta: <b>{{ f }}</b></li>{% endfor %}</ul>
-          <p class="esperando-texto">Esta pantalla se actualiza sola en cuanto el operador guarde.</p>
+          <p class="esperando-texto">Esta pantalla se actualiza sola en cuanto esté lista.</p>
         </div>
       {% endif %}
       {% if ultima %}
@@ -149,6 +150,14 @@
       } catch (e) { /* sin red: se intenta otra vez en unos segundos */ }
     }, 5000);
 
+    // Quién ya hizo su checklist de arranque en este turno
+    const LISTOS = {{ listos|tojson }}.map((n) => n.toLowerCase());
+    const AQUI = "/linea/" + encodeURIComponent(LINEA);
+    function irAlChecklist(tipo, nombre, volver) {
+      location.href = "/checklist/montacargas/" + tipo + "?persona=" + encodeURIComponent(nombre || "")
+        + "&volver=" + encodeURIComponent(volver);
+    }
+
     // El nombre del montacarguista se guarda en la tablet y se vuelve a
     // preguntar cuando cambia el turno.
     function leerQuien() {
@@ -158,6 +167,8 @@
       } catch (e) { return ""; }
     }
     function guardarQuien(nombre) {
+      // Sin su checklist de arranque del turno no puede imprimir: primero el checklist
+      if (!LISTOS.includes(nombre.toLowerCase())) { irAlChecklist("arranque", nombre, AQUI); return; }
       try { localStorage.setItem("montacarguista", JSON.stringify({ nombre, turno: CLAVE_TURNO })); } catch (e) {}
       quien = nombre;
       $("quien-nombre").textContent = nombre;
@@ -186,7 +197,12 @@
     };
     $("btn-quien").onclick = () => mostrar("paso-quien");
     $("quien-nombre").textContent = quien || "—";
-    if (!quien) mostrar("paso-quien");
+    if (quien && !LISTOS.includes(quien.toLowerCase())) irAlChecklist("arranque", quien, AQUI);
+    else if (!quien) mostrar("paso-quien");
+    $("btn-cierre-mc").onclick = () => {
+      if (!quien) { mostrar("paso-quien"); return; }
+      irAlChecklist("cierre", quien, "/");
+    };
 
     // Reimprimir la última etiqueta de la línea (por si se acabó el rollo). No registra nada nuevo.
     if ($("btn-reimp-ultima")) {

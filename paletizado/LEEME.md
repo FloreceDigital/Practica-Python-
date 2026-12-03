@@ -5,24 +5,35 @@ Todo se guarda en **PostgreSQL**. El operador de cada línea ve su avance sin mo
 oficina puede descargar el Excel o verlo en Google Sheets.
 
 ## Flujo
-1. **Operador de línea** (una vez por corrida): abre `/operador/L4` y captura el **lote**.
-2. **Montacarguista** (cada tarima):
-   - Tablet fija en una línea: abre `/linea/L4` → toca la presentación → **IMPRIMIR ETIQUETA**.
-   - Tablet que atiende varias líneas (flejado compartido): abre `/` → toca la línea → la presentación → **IMPRIMIR**.
-     Al terminar regresa sola a la lista de líneas.
-3. Sale la etiqueta con folio consecutivo **por línea** (L1-000001, L4-000001…), QR, fecha, hora, turno, lote y cantidades.
+Cada quien entra por `/` («¿Cuál es tu puesto?») y hace su checklist antes de trabajar.
 
-En la tablet también hay botones para **tarima incompleta** (eliges cuántos fardos lleva), **reimprimir** y **anular**.
-Las tarimas anuladas no se borran: quedan marcadas para no perder el folio.
+1. **Supervisor** (cada turno): checklist de **arranque de turno** → en `/supervisor` asigna a cada
+   línea el **producto**, el **operador** y los **auxiliares** (estibadores), y el End line operator
+   en las líneas de totes. Al terminar: checklist de **cierre de turno**.
+2. **Operador de línea**: checklist de **arranque de línea** → en `/operador/L4` pone **color y lotes**
+   (lote de producto y de material). Al terminar: checklist de **cierre de línea** (la línea queda cerrada).
+3. **Montacarguista**: checklist de **arranque** (revisión del montacargas) → toca el producto →
+   **IMPRIMIR**. Al terminar: checklist de **cierre**.
+
+La tablet del montacargas **no imprime** hasta que: el supervisor asignó la línea en ese turno,
+el operador hizo el arranque de línea (y no la ha cerrado), hay color, y el montacarguista hizo su
+checklist de arranque del turno. Los puntos de cada checklist se cambian en `/admin/checklists`;
+los que salen con «No» llevan nota y se ven en el resumen y en la hoja «Checklists» del Excel.
+
+Sale la etiqueta con folio consecutivo **por línea** (L1-000001, L4-000001…), QR, fecha, hora, turno, lote y cantidades.
+En la tablet también hay botones para **tarima incompleta**, **reimprimir** y **corregir**.
 
 ## Pantallas
 | Dirección | Para quién |
 |---|---|
-| `/` | Tablet que atiende varias líneas: elegir línea |
+| `/` | Inicio: elegir puesto y línea |
+| `/supervisor` | Supervisor: asignación de líneas y checklists del turno |
 | `/linea/L4` | Tablet del montacargas de la Línea 4 |
-| `/operador/L4` | Operador de la Línea 4: lote, resumen del turno, últimas tarimas |
-| `/resumen` | Supervisión: todas las líneas del turno y descarga de Excel por fechas y línea |
-| `/admin` | Líneas, presentaciones, qué presentación va en qué línea e impresoras (pide contraseña) |
+| `/operador/L4` | Operador de la Línea 4: color, lotes, resumen del turno, últimas tarimas |
+| `/checklist/<puesto>/<arranque o cierre>` | Checklists (se abren solos desde cada pantalla) |
+| `/resumen` | Todas las líneas del turno, checklists y descarga de Excel |
+| `/menu` | Códigos QR para abrir las pantallas en las tabletas |
+| `/admin` | Líneas, presentaciones, personal, checklists e impresoras (pide contraseña) |
 
 ## Arquitectura
 ```

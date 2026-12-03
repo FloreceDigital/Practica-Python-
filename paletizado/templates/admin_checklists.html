@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block titulo %}Checklists{% endblock %}
+{% block barra %}<h1>Checklists</h1><a class="cambiar" href="/admin">Volver</a>{% endblock %}
+{% block contenido %}
+  {% if mensaje %}<p class="aviso">{{ mensaje }}</p>{% endif %}
+  <p class="nota">Los puntos que revisa cada puesto al arrancar y al cerrar. Un punto que ya no se use se
+    desactiva (no se borra, para que los checklists anteriores sigan mostrando lo que se revisó).</p>
+  <form class="formulario" method="post">
+    <label>Checklist
+      <select name="rol" id="sel-rol" required>
+        {% for clave, nombre in puestos.items() %}<option value="{{ clave }}">{{ nombre }}</option>{% endfor %}
+      </select></label>
+    <label>Momento
+      <select name="tipo" required>
+        <option value="arranque">Arranque</option>
+        <option value="cierre">Cierre</option>
+      </select></label>
+    <label>Puntos nuevos (uno por renglón)
+      <textarea name="textos" rows="4" required></textarea></label>
+    <button type="submit">Agregar</button>
+  </form>
+
+  {% for rol, nombre_rol in puestos.items() %}
+    {% for tipo in ("arranque", "cierre") %}
+      <h2>{{ nombre_rol }} · {{ tipos[rol][tipo] }}</h2>
+      <div class="tabla-envoltura"><table><tbody>
+        {% for p in puntos if p.rol == rol and p.tipo == tipo %}
+          <tr class="{{ 'inactiva' if not p.activo }}">
+            <td>{{ p.texto }}</td><td>{{ "Activo" if p.activo else "Inactivo" }}</td>
+            <td><form method="post" action="/admin/checklists/{{ p.id }}/activo">
+              <input type="hidden" name="activo" value="{{ '0' if p.activo else '1' }}">
+              <button class="enlace" type="submit">{{ "Desactivar" if p.activo else "Activar" }}</button>
+            </form></td>
+          </tr>
+        {% else %}<tr><td>Sin puntos.</td></tr>{% endfor %}
+      </tbody></table></div>
+    {% endfor %}
+  {% endfor %}
+{% endblock %}

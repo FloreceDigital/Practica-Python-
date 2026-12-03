@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+{% block titulo %}{{ titulo }}{% endblock %}
+{% block barra %}
+  <h1>{{ titulo }}{% if linea %} · {{ linea.nombre }}{% endif %}</h1>
+  <span class="dato">{{ puesto }}</span>
+  <span class="dato">Turno <b>{{ turno }}</b></span>
+  <a class="cambiar" href="/">← Inicio</a>
+{% endblock %}
+{% block contenido %}
+  {# Paso 1: quién llena el checklist #}
+  <section id="ck-quien" class="{{ 'oculto' if persona }}">
+    <p class="pregunta-inicio">¿Quién eres?</p>
+    <div class="presentaciones lineas">
+      {% for n in nombres %}
+        <button class="presentacion persona" type="button" data-nombre="{{ n }}"><div class="desc">{{ n }}</div></button>
+      {% endfor %}
+    </div>
+    <form id="ck-form-quien" class="formulario lote-otro">
+      <label>{{ "Otro:" if nombres else "Escribe tu nombre:" }}
+        <input id="ck-otro" autocomplete="off"></label>
+      <button type="submit">Continuar</button>
+    </form>
+  </section>
+
+  {# Paso 2: los puntos, con Sí / No grandes #}
+  <section id="ck-puntos" class="{{ 'oculto' if not persona }}">
+    <p class="ck-quien">Lo llena: <b id="ck-nombre">{{ persona }}</b>
+      <button class="btn-texto" type="button" id="ck-cambiar">cambiar</button></p>
+    {% if tipo == "arranque" and rol == "operador" %}
+      <p class="nota">Hasta que guardes este checklist, la tablet del montacargas de esta línea no imprime.</p>
+    {% elif tipo == "arranque" and rol == "montacargas" %}
+      <p class="nota">Revisa el montacargas antes de empezar. Sin este checklist no se pueden imprimir etiquetas.</p>
+    {% elif tipo == "cierre" and rol == "operador" %}
+      <p class="aviso aviso-alerta">Al guardar el cierre, la línea queda cerrada y el montacargas ya no puede imprimir hasta el siguiente arranque.</p>
+    {% endif %}
+
+    <ol class="ck-lista">
+      {% for p in puntos %}
+        <li class="ck-punto" data-id="{{ p.id }}">
+          <div class="ck-texto">{{ p.texto }}</div>
+          <div class="ck-botones">
+            <button type="button" class="ck-si">Sí</button>
+            <button type="button" class="ck-no">No</button>
+          </div>
+          <label class="ck-nota oculto">¿Qué está mal? (se le avisa al supervisor)
+            <input maxlength="300" autocomplete="off"></label>
+        </li>
+      {% else %}
+        <li class="ck-punto-vacio">Este checklist todavía no tiene puntos. Se agregan en Administración → Checklists.</li>
+      {% endfor %}
+    </ol>
+    <label class="ck-comentarios">Comentarios (opcional)
+      <input id="ck-comentarios" maxlength="500" autocomplete="off"></label>
+    <p class="error" id="ck-error"></p>
+    <button class="btn-grande" id="ck-guardar" type="button">GUARDAR {{ titulo|upper }}</button>
+  </section>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const ROL = {{ rol|tojson }}, TIPO = {{ tipo|tojson }};
+  const LINEA = {{ (linea.codigo if linea else "")|tojson }};
+  const VOLVER = {{ volver|tojson }};
+  const CLAVE_TURNO = {{ clave_turno|tojson }};
+  const ACTIVAS = {{ activas|tojson }}.map((n) => n.toLowerCase());
+  const $ = (id) => document.getElementById(id);
+  let persona = {{ persona|tojson }};
+
+  // Lo que recuerda la tablet: el supervisor en una cookie (lo lee su pantalla),
+  // el montacarguista en la tablet (como antes).
+  function recordar(nombre, activo) {
+    if (ROL === "supervisor") {
+      document.cookie = activo
+        ? "supervisor=" + encodeURIComponent(nombre) + "; path=/; max-age=" + 60 * 60 * 12
+        : "supervisor=; path=/; max-age=0";
+    } else if (ROL === "montacargas") {
+      try {
+        if (activo) localStorage.setItem("montacarguista", JSON.stringify({ nombre, turno: CLAVE_TURNO }));
+        else localStorage.removeItem("montacarguista");
+      } catch (e) {}
+    }
+  }
+
+  function elegir(nombre) {
+    nombre = nombre.trim();
+    if (!nombre) return;
+    // Si ya hizo su arranque en este turno (en otra tablet), no lo repite
+    if (TIPO === "arranque" && ACTIVAS.includes(nombre.toLowerCase())) {
+      recordar(nombre, true);
+      location.href = VOLVER;
+      return;
+    }
+    persona = nombre;
+    $("ck-nombre").textContent = nombre;
+    $("ck-quien").classList.add("oculto");
+    $("ck-puntos").classList.remove("oculto");
+    window.scrollTo(0, 0);
+  }
+  document.querySelectorAll("#ck-quien .persona").forEach((b) => b.onclick = () => elegir(b.dataset.nombre));
+  $("ck-form-quien").onsubmit = (e) => { e.preventDefault(); elegir($("ck-otro").value); };
+  $("ck-cambiar").onclick = () => {
+    $("ck-puntos").classList.add("oculto");
+    $("ck-quien").classList.remove("oculto");
+  };
+
+  document.querySelectorAll(".ck-punto[data-id]").forEach((li) => {
+    const si = li.querySelector(".ck-si"), no = li.querySelector(".ck-no");
+    const nota = li.querySelector(".ck-nota");
+    si.onclick = () => { li.dataset.ok = "1"; si.classList.add("sel"); no.classList.remove("sel"); nota.classList.add("oculto"); li.classList.remove("ck-falta"); };
+    no.onclick = () => { li.dataset.ok = "0"; no.classList.add("sel"); si.classList.remove("sel"); nota.classList.remove("oculto"); li.classList.remove("ck-falta"); nota.querySelector("input").focus(); };
+  });
+
+  $("ck-guardar").onclick = async () => {
+    const respuestas = [];
+    let primeroSinContestar = null;
+    document.querySelectorAll(".ck-punto[data-id]").forEach((li) => {
+      if (!li.dataset.ok) { li.classList.add("ck-falta"); primeroSinContestar ||= li; return; }
+      respuestas.push({ punto_id: Number(li.dataset.id), ok: li.dataset.ok === "1",
+                        nota: li.querySelector(".ck-nota input").value });
+    });
+    if (primeroSinContestar) {
+      $("ck-error").textContent = "Contesta Sí o No en todos los puntos (los marcados en rojo).";
+      primeroSinContestar.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
+    $("ck-guardar").disabled = true;
+    $("ck-error").textContent = "";
+    try {
+      const r = await fetch("/api/checklist", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rol: ROL, tipo: TIPO, persona, linea: LINEA, respuestas,
+                               comentarios: $("ck-comentarios").value }),
+      });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || "No se pudo guardar");
+      recordar(persona, TIPO === "arranque");
+      location.href = VOLVER;
+    } catch (e) {
+      $("ck-error").textContent = e.message;
+      $("ck-guardar").disabled = false;
+    }
+  };
+})();
+</script>
+{% endblock %}

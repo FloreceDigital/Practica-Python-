@@ -1,0 +1,15 @@
+<div class="tabla-envoltura">
+  <table class="tabla-ck">
+    <thead><tr><th>Hora</th><th>Puesto</th><th>Checklist</th><th>Línea</th><th>Quién</th><th>Fallas</th></tr></thead>
+    <tbody>
+      {% for c in checklists_turno %}
+        <tr class="{{ 'con-falla' if c.con_fallas }}">
+          <td>{{ c.fecha_hora.strftime("%H:%M") }}</td><td>{{ c.puesto }}</td><td>{{ c.nombre_tipo }}</td>
+          <td>{{ c.linea or "—" }}</td><td>{{ c.persona }}</td>
+          <td>{% if c.con_fallas %}<b>{{ c.con_fallas }}</b>: {{ c.fallas }}{% else %}Todo bien{% endif %}
+            {% if c.comentarios %}<br><span class="nota">{{ c.comentarios }}</span>{% endif %}</td>
+        </tr>
+      {% else %}<tr><td colspan="6">Todavía no hay checklists en este turno.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>

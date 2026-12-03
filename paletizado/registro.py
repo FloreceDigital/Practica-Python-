@@ -137,13 +137,13 @@ def linea_por_codigo(codigo):
         ).fetchone()
 
 
-def guardar_corrida(codigo, datos, estibadores):
-    """Datos que el operador captura una vez y se copian a cada tarima."""
+def guardar_corrida(codigo, datos):
+    """Lo que cambia el operador durante el turno: color y lotes (de producto y de
+    material). El producto, el operador y los auxiliares los asigna el supervisor."""
     with db.conectar() as con:
         con.execute(
             """UPDATE lineas SET lote_actual = %s, color_actual = %s, lote_film = %s,
-                   lote_bale = %s, lote_caja = %s, operador_produccion = %s, supervisor = %s,
-                   estibadores = %s, presentacion_activa_id = %s, operador_fin_linea = %s
+                   lote_bale = %s, lote_caja = %s
                WHERE codigo = %s""",
             (
                 datos.get("lote_manual", "").strip().upper(),
@@ -151,11 +151,44 @@ def guardar_corrida(codigo, datos, estibadores):
                 datos.get("lote_film", "").strip(),
                 datos.get("lote_bale", "").strip(),
                 datos.get("lote_caja", "").strip(),
-                datos.get("operador_produccion", "").strip(),
-                datos.get("supervisor", "").strip(),
+                codigo,
+            ),
+        )
+
+
+def clave_turno(momento=None):
+    """Identifica el turno que está corriendo, ej. '2026-12-03-1'."""
+    momento = momento or datetime.now()
+    return f"{inicio_turno(momento):%Y-%m-%d}-{turno_actual(momento)}"
+
+
+def asignar_linea(codigo, presentacion_id, operador, estibadores, supervisor, operador_fin_linea=""):
+    """El supervisor fija en su turno qué producto corre la línea, quién la opera y
+    qué auxiliares (estibadores) la apoyan. Sin presentacion_id la línea queda parada."""
+    linea = linea_por_codigo(codigo)
+    if linea is None:
+        raise ErrorRegistro("Línea no válida")
+    supervisor = " ".join(str(supervisor or "").split())[:100]
+    if not supervisor:
+        raise ErrorRegistro("Falta el nombre del supervisor")
+    if presentacion_id is not None and not any(
+            p["id"] == presentacion_id for p in presentaciones_de_linea(linea["id"])):
+        raise ErrorRegistro("Ese producto no se corre en esta línea")
+    operador = " ".join(str(operador or "").split())[:100]
+    if presentacion_id is not None and not operador:
+        raise ErrorRegistro("Falta asignar el operador de la línea")
+    with db.conectar() as con:
+        con.execute(
+            """UPDATE lineas SET presentacion_activa_id = %s, operador_produccion = %s,
+                   estibadores = %s, operador_fin_linea = %s, supervisor = %s, asignado_turno = %s
+               WHERE codigo = %s""",
+            (
+                presentacion_id,
+                operador,
                 ", ".join(e.strip() for e in estibadores if e.strip()),
-                int(datos["presentacion_activa"]) if str(datos.get("presentacion_activa", "")).isdigit() else None,
-                datos.get("operador_fin_linea", "").strip(),
+                " ".join(str(operador_fin_linea or "").split())[:100],
+                supervisor,
+                clave_turno(),
                 codigo,
             ),
         )
@@ -168,7 +201,8 @@ def version_linea(codigo):
         fila = con.execute(
             """SELECT l.presentacion_activa_id, l.color_actual, l.lote_actual, l.lote_film,
                       l.lote_bale, l.lote_caja, l.operador_produccion, l.supervisor,
-                      l.estibadores, l.operador_fin_linea, l.activa, l.ultimo_folio,
+                      l.estibadores, l.operador_fin_linea, l.activa, l.ultimo_folio, l.asignado_turno,
+                      (SELECT max(c.id) FROM checklists c WHERE c.linea_id = l.id) AS checklist,
                       (SELECT string_agg(lp.presentacion_id::text || ':' || p.activa::text, ','
                                          ORDER BY lp.presentacion_id)
                        FROM linea_presentacion lp JOIN presentaciones p ON p.id = lp.presentacion_id
@@ -182,19 +216,29 @@ def version_linea(codigo):
 
 
 def faltantes_corrida(linea, presentacion):
-    """Lo que el operador todavía no llena. Mientras falte algo, la tablet del
-    montacargas no deja imprimir: el operador controla qué sale en la etiqueta."""
+    """Lo que falta para que la tablet del montacargas pueda imprimir en esta línea:
+    1. Que el supervisor la haya asignado en este turno (producto, operador, auxiliares).
+    2. Que el operador haya hecho el arranque de línea (y no la haya cerrado).
+    3. Que el operador haya puesto el color."""
+    import checklists  # aquí para no hacer importación circular
+
     faltan = []
-    if presentacion is None:
-        faltan.append("Producto que se está corriendo")
+    if linea["asignado_turno"] != clave_turno():
+        faltan.append("Que el supervisor asigne la línea en este turno (producto, operador y auxiliares)")
+    else:
+        if presentacion is None:
+            faltan.append("Producto (lo escoge el supervisor)")
+        if not (linea["operador_produccion"] or "").strip():
+            faltan.append("Operador de la línea (lo asigna el supervisor)")
+        if presentacion is not None and presentacion["unidad"] == "tote" and not (linea["operador_fin_linea"] or "").strip():
+            faltan.append("End line operator (lo asigna el supervisor)")
+    estado = checklists.estado_linea(linea["id"])["estado"]
+    if estado == "cerrada":
+        faltan.append("La línea está cerrada: el operador tiene que hacer el arranque de línea")
+    elif estado == "sin_arranque":
+        faltan.append("Arranque de línea (checklist del operador)")
     if not (linea["color_actual"] or "").strip():
-        faltan.append("Color")
-    if not (linea["operador_produccion"] or "").strip():
-        faltan.append("Production Operator")
-    if not (linea["supervisor"] or "").strip():
-        faltan.append("Shift Supervisor")
-    if presentacion is not None and presentacion["unidad"] == "tote" and not (linea["operador_fin_linea"] or "").strip():
-        faltan.append("End line operator")
+        faltan.append("Color (lo pone el operador)")
     return faltan
 
 
@@ -379,10 +423,13 @@ def registrar_tarima(codigo_linea, presentacion_id, fardos=None,
         if p is None:
             raise ErrorRegistro("Presentación no válida para esta línea")
         if linea["presentacion_activa_id"] != p["id"]:
-            raise ErrorRegistro("El operador no ha indicado este producto. Pídele que llene los datos de la corrida.")
+            raise ErrorRegistro("El supervisor no ha asignado este producto a la línea.")
         faltan = faltantes_corrida(linea, p)
         if faltan:
-            raise ErrorRegistro("Falta que el operador llene: " + ", ".join(faltan))
+            raise ErrorRegistro("Todavía no se puede imprimir. Falta: " + "; ".join(faltan))
+        import checklists
+        if not checklists.persona_activa("montacargas", montacarguista):
+            raise ErrorRegistro("Falta el checklist de arranque del montacargas de este turno.")
 
         es_bin = p["unidad"] == "bin"
         sello = " ".join(str(sello or "").split())[:50]
@@ -735,6 +782,26 @@ def exportar_excel(desde, hasta, linea_codigo=None):
         largo = max(len(str(c.value or "")) for c in columna)
         turnos.column_dimensions[columna[0].column_letter].width = min(max(10, largo + 2), 32)
     turnos.freeze_panes = "A2"
+
+    # Tercera hoja: checklists de arranque y cierre del periodo
+    import checklists
+    hoja_ck = libro.create_sheet("Checklists")
+    hoja_ck.append(["Fecha turno", "Turno", "Hora", "Puesto", "Checklist", "Línea", "Persona",
+                    "Puntos con falla", "Fallas", "Comentarios"])
+    for celda in hoja_ck[1]:
+        celda.font = Font(bold=True, color="FFFFFF")
+        celda.fill = PatternFill("solid", fgColor="1F4E78")
+    for c in checklists.del_periodo(desde.date(), hasta.date()):
+        hoja_ck.append([c["fecha_turno"].isoformat(), c["turno"], c["fecha_hora"].strftime("%H:%M"),
+                        c["puesto"], c["nombre_tipo"], c["linea"] or "", c["persona"],
+                        c["con_fallas"], c["fallas"], c["comentarios"]])
+        if c["con_fallas"]:
+            for celda in hoja_ck[hoja_ck.max_row]:
+                celda.fill = rojo
+    for columna in hoja_ck.columns:
+        largo = max(len(str(c.value or "")) for c in columna)
+        hoja_ck.column_dimensions[columna[0].column_letter].width = min(max(10, largo + 2), 60)
+    hoja_ck.freeze_panes = "A2"
 
     archivo = io.BytesIO()
     libro.save(archivo)

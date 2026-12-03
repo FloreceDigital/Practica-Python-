@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% block meta %}{% if not asignada %}<meta http-equiv="refresh" content="20">{% endif %}{% endblock %}
 {% block titulo %}Operador - {{ linea.nombre }}{% endblock %}
 {% block barra %}
   <h1>{{ linea.nombre }} · Operador</h1>
@@ -15,63 +16,65 @@
     <div class="tarjeta"><div class="num">{{ "{:,}".format(resumen.libras) }}</div><div class="lbl">Libras</div></div>
   </div>
 
-  <h2>Datos de la corrida</h2>
-  <p class="nota">Se capturan una vez y se copian a cada tarima. Cámbialos solo cuando cambien (color, lote de material, personal).</p>
-  {% if guardado %}<p class="aviso">Datos guardados. Las siguientes tarimas ya salen con ellos.</p>{% endif %}
+  {% if not asignada %}
+    <div class="esperando">
+      <div class="esperando-icono" aria-hidden="true">⏳</div>
+      <p class="esperando-titulo">Esperando al supervisor</p>
+      <p class="esperando-texto">El supervisor todavía no asigna esta línea en este turno (producto, operador y auxiliares).
+        En cuanto lo haga, aquí te pide el checklist de arranque de línea.</p>
+    </div>
+  {% elif estado.estado == "cerrada" %}
+    <div class="esperando">
+      <div class="esperando-icono" aria-hidden="true">🔒</div>
+      <p class="esperando-titulo">Línea cerrada</p>
+      <p class="esperando-texto">{{ estado.persona }} hizo el cierre de línea a las {{ estado.hora.strftime("%H:%M") }}.
+        El montacargas no puede imprimir hasta que se haga un nuevo arranque.</p>
+      <a class="btn-grande" href="{{ url_for('checklist', rol='operador', tipo='arranque', linea=linea.codigo, persona=linea.operador_produccion, volver=url_for('operador', codigo=linea.codigo)) }}">ARRANQUE DE LÍNEA</a>
+    </div>
+  {% else %}
+  <h2>Asignado por el supervisor</h2>
+  <div class="asignado">
+    <div><span>Producto</span><b>{{ activa.nombre if activa else "Línea parada" }}</b></div>
+    <div><span>Operador</span><b>{{ linea.operador_produccion or "—" }}</b></div>
+    {% if activa and activa.unidad == "tote" %}<div><span>End line operator</span><b>{{ linea.operador_fin_linea or "—" }}</b></div>{% endif %}
+    <div><span>Auxiliares</span><b>{{ linea.estibadores or "—" }}</b></div>
+    <div><span>Supervisor</span><b>{{ linea.supervisor or "—" }}</b></div>
+    <div><span>Arranque de línea</span><b>{{ estado.persona }} · {{ estado.hora.strftime("%H:%M") }}</b></div>
+  </div>
+  <p class="nota">Si algo de esto está mal, avisa al supervisor: él lo cambia en su pantalla.</p>
 
+  <h2>Color y lotes</h2>
+  <p class="nota">Cámbialos cuando cambien. Las siguientes tarimas ya salen con lo que guardes.</p>
+  {% if guardado %}<p class="aviso">Datos guardados. Las siguientes tarimas ya salen con ellos.</p>{% endif %}
+  {% if faltan %}<p class="aviso aviso-alerta">El montacargas todavía no puede imprimir. Falta: {{ faltan|join("; ") }}.</p>{% endif %}
+
+  {% set unidad = activa.unidad if activa else "" %}
   <form class="formulario corrida" method="post">
-    <label>Producto que se está corriendo <span class="nota">(sin esto y sin color, operador y supervisor, la tablet del montacargas no deja imprimir)</span>
-      <select name="presentacion_activa" id="sel-producto" required>
-        <option value="">— Elige el producto —</option>
-        {% for p in presentaciones %}
-          <option value="{{ p.id }}" data-unidad="{{ p.unidad }}" {{ "selected" if p.id == linea.presentacion_activa_id }}>{{ p.nombre }} · {{ {"fardo": "Fardo", "caja": "Caja", "bin": "Bin", "bolsa": "Bolsa suelta", "tote": "Tote"}[p.unidad] }} · {{ p.bolsas_por_fardo }} bolsas de {{ p.libras_por_bolsa }} lb</option>
-        {% endfor %}
-      </select></label>
     <div class="fila-campos">
       <label>Color
         <input name="color" value="{{ linea.color_actual }}" inputmode="numeric" placeholder="ej. 985" required></label>
       <label>Lot Packaging Material / Bag film
         <input name="lote_film" value="{{ linea.lote_film }}" list="lotes-film" inputmode="numeric"></label>
       {# Fardo usa lote de Bale; caja y bin usan lote de caja. Solo se ve el que aplica. #}
-      <label id="campo-bale">Lot Packaging Material / Bale
+      <label class="{{ 'oculto' if unidad != 'fardo' }}">Lot Packaging Material / Bale
         <input name="lote_bale" value="{{ linea.lote_bale }}" list="lotes-bale" inputmode="numeric"></label>
-      <label id="campo-caja">Lot Packaging Material / Box (caja)
+      <label class="{{ 'oculto' if unidad not in ('caja', 'bin') }}">Lot Packaging Material / Box (caja)
         <input name="lote_caja" value="{{ linea.lote_caja }}" inputmode="numeric"></label>
     </div>
     <datalist id="lotes-film">{% for v in lotes_film %}<option value="{{ v }}">{% endfor %}</datalist>
     <datalist id="lotes-bale">{% for v in lotes_bale %}<option value="{{ v }}">{% endfor %}</datalist>
 
-    <div class="fila-campos">
-      <label>Production Operator
-        <input name="operador_produccion" value="{{ linea.operador_produccion }}" list="lista-operadores" required></label>
-      <label>Shift Supervisor
-        <input name="supervisor" value="{{ linea.supervisor }}" list="lista-supervisores" required></label>
-      {% if usa_tote %}
-      <label>End line operator
-        <input name="operador_fin_linea" value="{{ linea.operador_fin_linea }}" list="lista-operadores"></label>
-      {% endif %}
-    </div>
-    <datalist id="lista-operadores">{% for n in operadores %}<option value="{{ n }}">{% endfor %}</datalist>
-    <datalist id="lista-supervisores">{% for n in supervisores %}<option value="{{ n }}">{% endfor %}</datalist>
-
-    <fieldset>
-      <legend>Estibadores</legend>
-      {% for n in estibadores %}
-        <label class="check"><input type="checkbox" name="estibadores" value="{{ n }}" {{ "checked" if n in estibadores_actuales }}> {{ n }}</label>
-      {% endfor %}
-      {% for n in estibadores_actuales if n not in estibadores %}
-        <label class="check"><input type="checkbox" name="estibadores" value="{{ n }}" checked> {{ n }}</label>
-      {% endfor %}
-      <label>Otros (separados por coma)
-        <input name="estibadores" placeholder="ej. Eddy, Mauricio"></label>
-    </fieldset>
-
-    <label>Lote: se calcula solo (hoy <b>{{ lote_auto }}</b>)
+    <label><span>Lote de producto: se calcula solo (hoy <b>{{ lote_auto }}</b>)</span>
       <input name="lote_manual" value="{{ linea.lote_actual }}" inputmode="numeric"
              placeholder="Escribe otro lote solo si es diferente"></label>
 
-    <button type="submit">Guardar datos de la corrida</button>
+    <button type="submit">Guardar color y lotes</button>
   </form>
+
+  <div class="acciones-turno">
+    <a class="boton" href="{{ url_for('checklist', rol='operador', tipo='cierre', linea=linea.codigo, persona=linea.operador_produccion, volver=url_for('operador', codigo=linea.codigo)) }}">Cierre de línea (checklist)</a>
+  </div>
+  {% endif %}
 
   <h2>Resumen por turno (últimos 7 días)</h2>
   <div class="tabla-envoltura">
@@ -95,22 +98,4 @@
   </div>
   {% set mostrar_linea = False %}
   {% include "_tabla_tarimas.html" %}
-{% endblock %}
-{% block scripts %}
-<script>
-  // Muestra solo el lote de material que usa el producto que se está corriendo
-  // (si no hay producto elegido, los que usen los productos de la línea).
-  (() => {
-    const sel = document.getElementById("sel-producto");
-    const todas = [...sel.options].filter((o) => o.value).map((o) => o.dataset.unidad);
-    function actualizar() {
-      const elegida = sel.selectedOptions[0] && sel.selectedOptions[0].dataset.unidad;
-      const unidades = elegida ? [elegida] : todas;
-      document.getElementById("campo-bale").classList.toggle("oculto", !unidades.includes("fardo"));
-      document.getElementById("campo-caja").classList.toggle("oculto", !unidades.some((u) => u === "caja" || u === "bin"));
-    }
-    sel.addEventListener("change", actualizar);
-    actualizar();
-  })();
-</script>
 {% endblock %}

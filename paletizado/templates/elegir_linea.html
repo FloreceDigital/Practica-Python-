@@ -14,6 +14,8 @@
       <a class="lin-inicio" href="{{ x.url }}">
         <span class="n">{{ x.linea.nombre }}</span>
         {% if x.estado == "ok" %}<span class="chip chip-ok">● Lista</span>
+        {% elif x.estado == "sup" %}<span class="chip chip-esp">● Esperando supervisor</span>
+        {% elif x.estado == "cerrada" %}<span class="chip chip-cerrada">● Cerrada</span>
         {% elif x.estado == "esp" %}<span class="chip chip-esp">● Esperando operador</span>
         {% else %}<span class="chip chip-sin">● Sin productos</span>{% endif %}
         <span class="p">{{ x.producto or "—" }}{% if x.tarimas %} · {{ x.tarimas }} {{ "tarima" if x.tarimas == 1 else "tarimas" }}{% endif %}</span>

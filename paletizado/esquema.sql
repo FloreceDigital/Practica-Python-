@@ -155,3 +155,47 @@ ALTER TABLE lineas ADD COLUMN IF NOT EXISTS presentacion_activa_id INTEGER
 ALTER TABLE tarimas ADD COLUMN IF NOT EXISTS sello TEXT NOT NULL DEFAULT '';
 ALTER TABLE lineas  ADD COLUMN IF NOT EXISTS operador_fin_linea TEXT NOT NULL DEFAULT '';
 ALTER TABLE tarimas ADD COLUMN IF NOT EXISTS operador_fin_linea TEXT NOT NULL DEFAULT '';
+
+-- ---------------------------------------------------------------------------
+-- Versión 7: checklists de arranque y cierre, y asignación del supervisor
+-- ---------------------------------------------------------------------------
+-- El supervisor asigna cada turno el producto, el operador y los auxiliares de cada línea.
+-- asignado_turno guarda en qué turno lo hizo (ej. '2026-12-03-1'); si es de otro turno,
+-- la línea no imprime hasta que el supervisor confirme la asignación del turno nuevo.
+ALTER TABLE lineas ADD COLUMN IF NOT EXISTS asignado_turno TEXT NOT NULL DEFAULT '';
+
+-- Puntos que se revisan, por puesto y por momento (se editan en /admin/checklists)
+CREATE TABLE IF NOT EXISTS checklist_puntos (
+    id      SERIAL PRIMARY KEY,
+    rol     TEXT NOT NULL CHECK (rol IN ('supervisor', 'operador', 'montacargas')),
+    tipo    TEXT NOT NULL CHECK (tipo IN ('arranque', 'cierre')),
+    texto   TEXT NOT NULL,
+    orden   INTEGER NOT NULL DEFAULT 0,
+    activo  BOOLEAN NOT NULL DEFAULT TRUE
+);
+
+-- Cada checklist que alguien llenó. linea_id solo en el del operador (arranque/cierre de línea).
+CREATE TABLE IF NOT EXISTS checklists (
+    id           BIGSERIAL PRIMARY KEY,
+    rol          TEXT NOT NULL,
+    tipo         TEXT NOT NULL,
+    linea_id     INTEGER REFERENCES lineas(id),
+    fecha_turno  DATE NOT NULL,
+    turno        INTEGER NOT NULL,
+    persona      TEXT NOT NULL,
+    fecha_hora   TIMESTAMP NOT NULL DEFAULT now(),
+    comentarios  TEXT NOT NULL DEFAULT '',
+    con_fallas   INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS checklists_turno_idx ON checklists (fecha_turno, turno, rol);
+
+-- Respuesta a cada punto (se guarda el texto tal como estaba ese día)
+CREATE TABLE IF NOT EXISTS checklist_respuestas (
+    id            BIGSERIAL PRIMARY KEY,
+    checklist_id  BIGINT NOT NULL REFERENCES checklists(id) ON DELETE CASCADE,
+    punto_id      INTEGER REFERENCES checklist_puntos(id) ON DELETE SET NULL,
+    texto         TEXT NOT NULL,
+    ok            BOOLEAN NOT NULL,
+    nota          TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS checklist_respuestas_idx ON checklist_respuestas (checklist_id);

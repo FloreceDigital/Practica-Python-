@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block titulo %}Supervisor{% endblock %}
+{% block barra %}
+  <h1>Supervisor</h1>
+  <span class="dato">Turno <b>{{ turno }}</b></span>
+  <button class="cambiar" type="button" id="btn-cambiar-sup">Supervisor: <b>{{ nombre }}</b></button>
+  <a class="cambiar" href="/">← Inicio</a>
+{% endblock %}
+{% block contenido %}
+  <div class="acciones-turno">
+    <a class="boton" href="/resumen">Resumen y Excel</a>
+    <a class="boton" href="{{ url_for('checklist', rol='supervisor', tipo='cierre', persona=nombre, volver='/') }}">Cierre de turno (checklist)</a>
+  </div>
+  {% if error %}<p class="aviso aviso-alerta">{{ error }}</p>{% endif %}
+
+  <h2>Asignación de las líneas en este turno</h2>
+  <p class="nota">Escoge el producto, el operador y los auxiliares de cada línea y toca <b>Guardar</b>.
+    Al empezar cada turno hay que guardar cada línea aunque no cambie nada: así queda confirmado.
+    Después, el operador hace su arranque de línea y pone color y lotes.</p>
+
+  <div class="sup-lineas">
+    {% for t in tarjetas %}
+      {% set l = t.linea %}
+      <form class="sup-linea{{ ' guardada' if guardada == l.codigo }}" id="{{ l.codigo }}" method="post"
+            action="{{ url_for('supervisor_asignar', codigo=l.codigo) }}">
+        <div class="sup-cab">
+          <span class="n">{{ l.nombre }}</span>
+          {% if not t.presentaciones %}<span class="chip chip-sin">● Sin productos</span>
+          {% elif not t.asignada %}<span class="chip chip-esp">● Sin asignar este turno</span>
+          {% elif not t.activa %}<span class="chip chip-sin">● Parada</span>
+          {% elif t.estado.estado == "cerrada" %}<span class="chip chip-cerrada">● Cerrada</span>
+          {% elif t.faltan %}<span class="chip chip-esp">● Esperando operador</span>
+          {% else %}<span class="chip chip-ok">● Lista · {{ t.tarimas }} {{ "tarima" if t.tarimas == 1 else "tarimas" }}</span>{% endif %}
+        </div>
+        {% if guardada == l.codigo %}<p class="sup-estado"><b>Guardado.</b></p>{% endif %}
+
+        {% if t.presentaciones %}
+          <label>Producto
+            <select name="presentacion">
+              <option value="">— Línea parada (sin producto) —</option>
+              {% for p in t.presentaciones %}
+                <option value="{{ p.id }}" {{ "selected" if p.id == l.presentacion_activa_id }}>{{ p.nombre }}</option>
+              {% endfor %}
+            </select></label>
+          <label>Operador de la línea
+            <input name="operador" value="{{ l.operador_produccion }}" list="lista-operadores" autocomplete="off"></label>
+          {% if t.usa_tote %}
+            <label>End line operator (totes)
+              <input name="operador_fin_linea" value="{{ l.operador_fin_linea }}" list="lista-operadores" autocomplete="off"></label>
+          {% endif %}
+          <div>
+            <span class="nota">Auxiliares (estibadores)</span>
+            <div class="sup-aux">
+              {% for n in estibadores %}
+                <label class="check"><input type="checkbox" name="estibadores" value="{{ n }}" {{ "checked" if n in t.estibadores }}> {{ n }}</label>
+              {% endfor %}
+              {% for n in t.estibadores if n not in estibadores %}
+                <label class="check"><input type="checkbox" name="estibadores" value="{{ n }}" checked> {{ n }}</label>
+              {% endfor %}
+            </div>
+            <input name="estibadores" placeholder="Otros, separados por coma" autocomplete="off">
+          </div>
+          <p class="sup-estado">Arranque de línea:
+            {% if t.estado.estado == "abierta" %}<b>hecho por {{ t.estado.persona }}</b> a las {{ t.estado.hora.strftime("%H:%M") }}
+            {% elif t.estado.estado == "cerrada" %}<b>línea cerrada por {{ t.estado.persona }}</b> a las {{ t.estado.hora.strftime("%H:%M") }}
+            {% else %}<b>pendiente</b>{% endif %}
+            {% if t.asignada and l.color_actual %} · Color <b>{{ l.color_actual }}</b>{% endif %}</p>
+          <button type="submit">Guardar {{ l.nombre }}</button>
+        {% else %}
+          <p class="nota">Esta línea no tiene productos. Se agregan en Administración.</p>
+        {% endif %}
+      </form>
+    {% endfor %}
+  </div>
+  <datalist id="lista-operadores">{% for n in operadores %}<option value="{{ n }}">{% endfor %}</datalist>
+
+  <h2>Montacargas con checklist en este turno</h2>
+  <p>{% for n in montacargas %}<span class="chip chip-ok">{{ n }}</span> {% else %}<span class="nota">Ninguno todavía.</span>{% endfor %}</p>
+
+  <h2>Checklists del turno</h2>
+  {% include "_tabla_checklists.html" %}
+{% endblock %}
+{% block scripts %}
+<script>
+  document.getElementById("btn-cambiar-sup").onclick = () => {
+    document.cookie = "supervisor=; path=/; max-age=0";
+    location.href = "/supervisor";
+  };
+</script>
+{% endblock %}

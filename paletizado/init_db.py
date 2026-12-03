@@ -161,6 +161,59 @@ def datos_iniciales(con):
         )
         print("Se dio de alta la presentación Tote 2000 lb Cane Star (asignada a L1).")
 
+    # Checklists de ejemplo (solo si no hay ninguno). Se cambian en /admin/checklists.
+    if con.execute("SELECT count(*) AS n FROM checklist_puntos").fetchone()["n"] == 0:
+        for rol, tipo, puntos in PUNTOS_EJEMPLO:
+            for orden, texto in enumerate(puntos, 1):
+                con.execute(
+                    "INSERT INTO checklist_puntos (rol, tipo, texto, orden) VALUES (%s, %s, %s, %s)",
+                    (rol, tipo, texto, orden),
+                )
+        print("Se dieron de alta los checklists de ejemplo (edítalos en /admin/checklists).")
+
+
+# Puntos de ejemplo: se reemplazan por los checklists reales de la planta desde /admin/checklists
+PUNTOS_EJEMPLO = [
+    ("supervisor", "arranque", [
+        "Personal completo y con su equipo de protección (EPP)",
+        "Revisé los pendientes que dejó el turno anterior",
+        "Producto, operador y auxiliares de cada línea definidos",
+        "Áreas en orden de limpieza e inocuidad (BPM)",
+    ]),
+    ("supervisor", "cierre", [
+        "Todas las líneas hicieron su cierre o quedaron entregadas",
+        "Revisé la producción del turno en el resumen",
+        "Entregué el turno con sus pendientes al siguiente supervisor",
+    ]),
+    ("operador", "arranque", [
+        "Línea limpia y sin material del producto anterior",
+        "Detector de metales probado con los patrones",
+        "Báscula verificada",
+        "Material de empaque correcto y lotes anotados",
+        "Codificador imprimiendo el lote y la fecha correctos",
+        "Guardas en su lugar y paros de emergencia funcionando",
+    ]),
+    ("operador", "cierre", [
+        "Línea limpia",
+        "Material de empaque sobrante regresado o identificado",
+        "Tarimas incompletas identificadas",
+        "Novedades del turno avisadas al supervisor",
+    ]),
+    ("montacargas", "arranque", [
+        "Llantas en buen estado",
+        "Frenos y freno de mano funcionan",
+        "Claxon, luces y alarma de reversa funcionan",
+        "Horquillas y cadenas sin daño",
+        "Batería o gas sin fugas y con carga suficiente",
+        "Cinturón de seguridad funciona",
+    ]),
+    ("montacargas", "cierre", [
+        "Montacargas estacionado en su lugar con las horquillas abajo",
+        "Puesto a cargar o con gas para el siguiente turno",
+        "Reporté cualquier falla al supervisor",
+    ]),
+]
+
 
 def importar_csv(con, ruta):
     """Pasa las tarimas del CSV de la versión anterior (una sola línea)."""
