@@ -251,3 +251,12 @@ button.enlace.anular { color: var(--rojo); }
   width: 130px; text-align: center; }
 .menu-enlace img { width: 110px; height: 110px; image-rendering: pixelated; }
 @media print { .barra, .nota { display: none; } .menu-linea { break-inside: avoid; } }
+
+/* Tablet del montacargas mientras el operador no llena la corrida */
+.esperando { text-align: center; background: var(--panel); border: 3px dashed var(--amarillo);
+  border-radius: var(--radio); padding: 32px 20px; margin: 10px 0 18px; }
+.esperando-icono { font-size: 3.5rem; }
+.esperando-titulo { font-size: 2rem; font-weight: 800; margin: 8px 0; color: var(--amarillo); }
+.esperando-texto { font-size: 1.2rem; color: var(--tenue); margin: 6px 0; }
+.esperando-faltan { list-style: none; padding: 0; margin: 14px 0; font-size: 1.25rem; }
+.esperando-faltan li { margin: 4px 0; }

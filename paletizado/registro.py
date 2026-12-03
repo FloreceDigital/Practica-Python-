@@ -180,6 +180,23 @@ def version_linea(codigo):
     return hashlib.sha1(repr(tuple(fila.values())).encode()).hexdigest()[:12]
 
 
+def faltantes_corrida(linea, presentacion):
+    """Lo que el operador todavía no llena. Mientras falte algo, la tablet del
+    montacargas no deja imprimir: el operador controla qué sale en la etiqueta."""
+    faltan = []
+    if presentacion is None:
+        faltan.append("Producto que se está corriendo")
+    if not (linea["color_actual"] or "").strip():
+        faltan.append("Color")
+    if not (linea["operador_produccion"] or "").strip():
+        faltan.append("Production Operator")
+    if not (linea["supervisor"] or "").strip():
+        faltan.append("Shift Supervisor")
+    if presentacion is not None and presentacion["unidad"] == "tote" and not (linea["operador_fin_linea"] or "").strip():
+        faltan.append("End line operator")
+    return faltan
+
+
 def lotes_material_recientes(columna, dias=60):
     """Lotes de film o de bale usados últimamente, para sugerirlos en la pantalla."""
     if columna not in ("lote_film", "lote_bale"):
@@ -360,6 +377,11 @@ def registrar_tarima(codigo_linea, presentacion_id, fardos=None,
         ).fetchone()
         if p is None:
             raise ErrorRegistro("Presentación no válida para esta línea")
+        if linea["presentacion_activa_id"] != p["id"]:
+            raise ErrorRegistro("El operador no ha indicado este producto. Pídele que llene los datos de la corrida.")
+        faltan = faltantes_corrida(linea, p)
+        if faltan:
+            raise ErrorRegistro("Falta que el operador llene: " + ", ".join(faltan))
 
         es_bin = p["unidad"] == "bin"
         sello = " ".join(str(sello or "").split())[:50]

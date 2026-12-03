@@ -54,13 +54,15 @@ def montacargas(codigo):
     turno, totales = registro.resumen_turno()
     ahora = datetime.now()
     presentaciones = registro.presentaciones_de_linea(linea["id"])
+    activa = next((p for p in presentaciones if p["id"] == linea["presentacion_activa_id"]), None)
     return render_template(
         "montacargas.html",
         linea=linea,
         lote=registro.lote_de_linea(linea, ahora),
         presentaciones=presentaciones,
-        # El producto que el operador indicó que se está corriendo (si no, la tablet muestra todos)
-        activa=next((p for p in presentaciones if p["id"] == linea["presentacion_activa_id"]), None),
+        # Solo se imprime el producto que indicó el operador, y solo cuando llenó la corrida
+        activa=activa,
+        faltan=registro.faltantes_corrida(linea, activa),
         montacarguistas=[p["nombre"] for p in registro.personas("montacargas")],
         turno=turno,
         clave_turno=f"{registro.inicio_turno(ahora):%Y-%m-%d}-{turno}",

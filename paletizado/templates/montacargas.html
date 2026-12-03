@@ -44,17 +44,19 @@
 
     <!-- Paso 1: el producto. Si el operador ya indicó cuál se corre, solo se muestra ese. -->
     <section id="paso-elegir">
-      {% if activa %}
+      {% if activa and not faltan %}
         <p class="pregunta">Cuando se llene una tarima, toca el producto:</p>
         <div class="presentaciones uno">{{ tarjeta(activa, True) }}</div>
         <p class="nota">¿No es este producto? Avisa al operador de la línea para que lo cambie.</p>
       {% else %}
-        <p class="pregunta">Toca el producto de la tarima:</p>
-        <div class="presentaciones">
-          {% for p in presentaciones %}{{ tarjeta(p, False) }}
-          {% else %}<p>Esta línea no tiene presentaciones asignadas. Dalas de alta en /admin.</p>{% endfor %}
+        {# Mientras el operador no llene la corrida, no se puede imprimir nada #}
+        <div class="esperando">
+          <div class="esperando-icono" aria-hidden="true">⏳</div>
+          <p class="esperando-titulo">Esperando al operador</p>
+          <p class="esperando-texto">Todavía no se puede imprimir. El operador de la línea tiene que llenar los datos de la corrida.</p>
+          <ul class="esperando-faltan">{% for f in faltan %}<li>Falta: <b>{{ f }}</b></li>{% endfor %}</ul>
+          <p class="esperando-texto">Esta pantalla se actualiza sola en cuanto el operador guarde.</p>
         </div>
-        {% if presentaciones %}<p class="nota">El operador todavía no indica qué producto se está corriendo. Si no sabes cuál es, pregúntale.</p>{% endif %}
       {% endif %}
       {% if ultima %}
         <button id="btn-reimp-ultima" class="secundario" data-folio="{{ ultima.folio }}">
