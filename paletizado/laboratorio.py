@@ -76,7 +76,14 @@ def _pedir(url, clave):
     separador = "&" if "?" in url else "?"
     direccion = url + separador + urllib.parse.urlencode({"clave": clave})
     with urllib.request.urlopen(direccion, timeout=20) as respuesta:
-        datos = json.loads(respuesta.read().decode("utf-8"))
+        texto = respuesta.read().decode("utf-8", "replace")
+    try:
+        datos = json.loads(texto)
+    except ValueError:
+        # Google contestó con una página (casi siempre la de iniciar sesión), no con datos
+        raise ValueError("Google pidió iniciar sesión. En Apps Script → Implementar → Administrar "
+                         "implementaciones → editar: «Quién tiene acceso» debe ser «Cualquier persona» "
+                         "(no «Cualquier persona de la empresa») y «Ejecutar como: Yo».")
     if not datos.get("ok"):
         raise ValueError(datos.get("error") or "La hoja no respondió bien")
     return datos
