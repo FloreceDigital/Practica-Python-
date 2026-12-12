@@ -16,7 +16,7 @@
       <tbody>
         {% for l in lineas %}
           <tr class="{{ 'inactiva' if not l.activa }}">
-            <td>{{ l.codigo }}</td><td>{{ l.nombre }}</td><td>{{ l.impresora_ip or "navegador" }}</td>
+            <td>{{ l.codigo }}</td><td>{{ l.nombre }}</td><td>{{ l.impresora_ip or "navegador de la tablet" }}</td>
             <td>{{ l.ultimo_folio }}</td><td>{{ asignaciones.get(l.id, [])|length }}</td>
             <td>{{ "Activa" if l.activa else "Inactiva" }}</td>
             <td><a href="/admin/linea/{{ l.id }}">editar</a></td>

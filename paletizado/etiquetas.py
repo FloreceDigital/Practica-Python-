@@ -1,10 +1,12 @@
 """
 Genera e imprime la etiqueta (papeleta) de cada tarima.
 
-Dos formas de imprimir:
-1. Impresora de etiquetas con red (Zebra o compatible ZPL): se manda directo,
-   sin ventanas. La IP de cada línea se captura en /admin.
-2. Cualquier impresora: la tablet abre la etiqueta en el navegador y se imprime.
+Formas de imprimir (se escoge por línea en /admin):
+1. Zebra en la red: se escribe su IP y se le manda el ZPL directo.
+2. Impresora instalada en la PC (Windows): se escoge por nombre. Si es Zebra
+   («ZDesigner…») se le manda ZPL; si es una impresora normal de papel, la PC
+   dibuja la papeleta y la imprime de 4 x 6 pulgadas en la hoja.
+3. Sin impresora: la tablet abre la etiqueta en el navegador.
 """
 
 import base64
@@ -89,10 +91,179 @@ def zpl(tarima):
 ^XZ"""
 
 
-def imprimir_directo(tarima, impresora_ip):
-    """Manda la etiqueta a la impresora de red. Regresa (ok, mensaje)."""
-    if not impresora_ip:
-        return False, "No hay impresora de red configurada"
+def es_direccion_ip(texto):
+    partes = (texto or "").strip().split(".")
+    return len(partes) == 4 and all(p.isdigit() and 0 <= int(p) <= 255 for p in partes)
+
+
+def impresoras_windows():
+    """Nombres de las impresoras instaladas en esta PC (vacío si no es Windows)."""
+    try:
+        import win32print
+    except ImportError:
+        return []
+    banderas = win32print.PRINTER_ENUM_LOCAL | win32print.PRINTER_ENUM_CONNECTIONS
+    try:
+        return sorted({p[2] for p in win32print.EnumPrinters(banderas)})
+    except Exception:
+        return []
+
+
+def _fuente(tamano, negrita=False):
+    from PIL import ImageFont
+    nombres = (["arialbd.ttf", "Arial Bold.ttf", "DejaVuSans-Bold.ttf"] if negrita
+               else ["arial.ttf", "Arial.ttf", "DejaVuSans.ttf"])
+    for nombre in nombres:
+        try:
+            return ImageFont.truetype(nombre, tamano)
+        except OSError:
+            continue
+    return ImageFont.load_default(size=tamano)
+
+
+def imagen(tarima, dpi=200):
+    """La papeleta como imagen de 4 x 6 pulgadas (para impresoras normales de papel).
+    Lleva lo mismo que la etiqueta de la Zebra; tampoco muestra el color."""
+    from PIL import Image, ImageDraw
+
+    t = tarima
+    def d(pulgadas):
+        return int(pulgadas * dpi)
+    ancho, alto = d(4), d(6)
+    img = Image.new("RGB", (ancho, alto), "white")
+    dib = ImageDraw.Draw(img)
+    m = d(0.2)
+    unidad = t.get("unidad", "fardo")
+
+    dib.text((m, m), str(t["linea"]), font=_fuente(d(0.2), True), fill="black")
+    dib.text((ancho - m, m), f"Turno {t['turno']}", font=_fuente(d(0.2), True), fill="black", anchor="ra")
+    dib.text((m, d(0.75)), "SUPER SACK" if unidad == "tote" else "PALLET", font=_fuente(d(0.17), True), fill="black")
+    dib.text((d(1.25), d(0.45)), str(t["numero_pallet"]), font=_fuente(d(0.95), True), fill="black")
+    dib.text((m, d(1.6)), "LOT", font=_fuente(d(0.17), True), fill="black")
+    dib.text((d(0.75), d(1.42)), str(t["lote"]), font=_fuente(d(0.45), True), fill="black")
+    dib.rectangle((m, d(2.0), ancho - m, d(2.0) + max(2, d(0.02))), fill="black")
+
+    # Producto (en dos renglones si no cabe)
+    fuente = _fuente(d(0.19), True)
+    palabras, renglones, actual = f"{t['codigo_sap']} {t['descripcion']}".split(), [], ""
+    for palabra in palabras:
+        prueba = f"{actual} {palabra}".strip()
+        if dib.textlength(prueba, font=fuente) <= ancho - 2 * m:
+            actual = prueba
+        else:
+            renglones.append(actual)
+            actual = palabra
+    renglones.append(actual)
+    y = d(2.12)
+    for renglon in renglones[:2]:
+        dib.text((m, y), renglon, font=fuente, fill="black")
+        y += d(0.27)
+
+    y = d(2.75)
+    if t.get("completa") != "SI":
+        texto = ("BIN INCOMPLETO" if unidad == "bin" else
+                 "PESO DIFERENTE" if unidad == "tote" else "TARIMA INCOMPLETA")
+        dib.rectangle((m, y, ancho - m, y + d(0.3)), fill="black")
+        dib.text((m + d(0.08), y + d(0.04)), texto, font=_fuente(d(0.2), True), fill="white")
+        y += d(0.42)
+
+    if unidad == "tote":
+        filas = [("Peso", f"{t['libras']} lb"), ("Seal No.", t.get("sello") or "-")]
+    elif unidad in ("bin", "bolsa"):
+        filas = [("Bolsas", t["bolsas"]), ("Libras", t["libras"])]
+        if unidad == "bin":
+            filas.append(("Caja", t.get("lote_caja") or "-"))
+    else:
+        filas = [("Cajas" if unidad == "caja" else "Fardos", t["fardos"]),
+                 ("Libras", t["libras"]), ("Bolsas", t["bolsas"])]
+    normal, negrita = _fuente(d(0.2)), _fuente(d(0.22), True)
+    for etiqueta, valor in filas:
+        dib.text((m, y), etiqueta, font=normal, fill="black")
+        dib.text((d(1.4), y), str(valor), font=negrita, fill="black")
+        y += d(0.33)
+
+    codigo = qrcode.make(texto_qr(tarima), box_size=10, border=1).convert("RGB")
+    lado = d(1.5)
+    img.paste(codigo.resize((lado, lado)), (ancho - m - lado, alto - m - lado))
+    pie = _fuente(d(0.17))
+    dib.text((m, alto - m - d(0.45)), f"{t['fecha']} {str(t['hora'])[:5]}", font=pie, fill="black")
+    dib.text((m, alto - m - d(0.22)), str(t["folio"]), font=pie, fill="black")
+    if t.get("estado") == "ANULADA":
+        dib.text((m, d(3.6)), "ANULADA", font=_fuente(d(0.7), True), fill="black")
+    return img
+
+
+def es_zebra(nombre):
+    nombre = (nombre or "").lower()
+    return any(palabra in nombre for palabra in ("zdesigner", "zebra", "zpl"))
+
+
+def _imprimir_imagen_en_windows(nombre, img):
+    """Imprime la papeleta (imagen) en una impresora normal de Windows, a tamaño
+    real de 4 x 6 pulgadas, arriba a la izquierda de la hoja."""
+    try:
+        import win32ui
+        from PIL import ImageWin
+    except ImportError:
+        return False, "Imprimir en impresoras de la PC solo funciona en la PC con Windows"
+    LOGPIXELSX, LOGPIXELSY, HORZRES, VERTRES = 88, 90, 8, 10
+    try:
+        dc = win32ui.CreateDC()
+        dc.CreatePrinterDC(nombre)
+        try:
+            dpi_x, dpi_y = dc.GetDeviceCaps(LOGPIXELSX), dc.GetDeviceCaps(LOGPIXELSY)
+            ancho = min(int(4 * dpi_x), dc.GetDeviceCaps(HORZRES))
+            alto = min(int(6 * dpi_y), dc.GetDeviceCaps(VERTRES))
+            # Conserva la proporción 4 x 6 si la hoja es más chica
+            escala = min(ancho / img.width, alto / img.height)
+            ancho, alto = int(img.width * escala), int(img.height * escala)
+            dc.StartDoc("Etiqueta de tarima")
+            dc.StartPage()
+            ImageWin.Dib(img).draw(dc.GetHandleOutput(), (0, 0, ancho, alto))
+            dc.EndPage()
+            dc.EndDoc()
+        finally:
+            dc.DeleteDC()
+        return True, "Papeleta enviada a la impresora"
+    except Exception as error:  # win32ui.error y similares
+        return False, f"No se pudo imprimir en «{nombre}»: {error}"
+
+
+def _imprimir_en_windows(nombre, datos):
+    """Manda el ZPL tal cual (RAW) a una impresora instalada en Windows, por ejemplo
+    la Zebra conectada por USB a la PC: «ZDesigner ZT411-203dpi ZPL»."""
+    try:
+        import win32print
+    except ImportError:
+        return False, "Imprimir por nombre de impresora solo funciona en la PC con Windows"
+    try:
+        manejador = win32print.OpenPrinter(nombre)
+        try:
+            win32print.StartDocPrinter(manejador, 1, ("Etiqueta de tarima", None, "RAW"))
+            try:
+                win32print.StartPagePrinter(manejador)
+                win32print.WritePrinter(manejador, datos)
+                win32print.EndPagePrinter(manejador)
+            finally:
+                win32print.EndDocPrinter(manejador)
+        finally:
+            win32print.ClosePrinter(manejador)
+        return True, "Etiqueta enviada a la impresora"
+    except Exception as error:  # pywintypes.error y similares
+        return False, f"No se pudo imprimir en «{nombre}»: {error}"
+
+
+def imprimir_directo(tarima, impresora):
+    """Manda la etiqueta a la impresora de la línea. `impresora` es una IP (Zebra en la
+    red) o el nombre de una impresora instalada en Windows. Regresa (ok, mensaje)."""
+    if not impresora:
+        return False, "No hay impresora configurada"
+    if not es_direccion_ip(impresora):
+        nombre = impresora.strip()
+        if es_zebra(nombre):
+            return _imprimir_en_windows(nombre, zpl(tarima).encode("utf-8"))
+        return _imprimir_imagen_en_windows(nombre, imagen(tarima))
+    impresora_ip = impresora.strip()
     try:
         with socket.create_connection(
             (impresora_ip, config.IMPRESORA_PUERTO), timeout=5

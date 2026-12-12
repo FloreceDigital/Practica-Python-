@@ -7,8 +7,15 @@
       <input name="codigo" value="{{ linea.codigo if linea }}" required maxlength="10" pattern="[A-Za-z0-9]+"></label>
     <label>Nombre
       <input name="nombre" value="{{ linea.nombre if linea }}" required placeholder="Línea 4"></label>
-    <label>IP de la impresora de etiquetas (vacío = imprimir desde el navegador)
-      <input name="impresora_ip" value="{{ linea.impresora_ip or '' if linea }}" placeholder="192.168.1.50"></label>
+    <label>Impresora de etiquetas
+      <input name="impresora_ip" list="impresoras-pc" value="{{ linea.impresora_ip or '' if linea }}"
+             placeholder="Escoge una impresora de la PC o escribe la IP de la Zebra"></label>
+    <datalist id="impresoras-pc">{% for nombre in impresoras %}<option value="{{ nombre }}">{% endfor %}</datalist>
+    <p class="nota">
+      {% if impresoras %}Impresoras instaladas en esta PC: <b>{{ impresoras|join(" · ") }}</b>. Escoge la Zebra (casi siempre dice «ZDesigner»).
+      {% else %}No se encontraron impresoras instaladas en la PC.{% endif %}
+      También puedes escribir la IP de una Zebra en la red. Vacío = la tablet abre la etiqueta para imprimirla desde el navegador.
+    </p>
     <label class="check"><input type="checkbox" name="activa" {{ "checked" if not linea or linea.activa }}> Activa</label>
     {% if linea %}<p class="nota">Cambiar el código no modifica los folios ya impresos; los nuevos usarán el código nuevo.</p>{% endif %}
     <button type="submit">Guardar</button>

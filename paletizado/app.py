@@ -532,7 +532,8 @@ def etiqueta(folio):
 # --- Acciones (las llama la tablet) -----------------------------------------
 
 def _imprimir(tarima):
-    """Imprime directo si la línea tiene impresora de red; si no, la tablet abre la etiqueta."""
+    """Imprime directo si la línea tiene impresora (IP o impresora de la PC); si no,
+    la tablet abre la etiqueta."""
     ip = registro.impresora_de_tarima(tarima["folio"])
     if ip:
         ok, mensaje = etiquetas.imprimir_directo(tarima, ip)
@@ -675,7 +676,7 @@ def admin_linea(linea_id=None):
     linea = None
     if linea_id:
         linea = next((l for l in registro.lineas(False) if l["id"] == linea_id), None)
-    return render_template("admin_linea.html", linea=linea)
+    return render_template("admin_linea.html", linea=linea, impresoras=etiquetas.impresoras_windows())
 
 
 @app.route("/admin/presentacion", methods=["GET", "POST"])
