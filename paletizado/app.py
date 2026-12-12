@@ -64,6 +64,7 @@ AREA = {
     "montacargas": "montacargas", "api_registrar": "montacargas", "api_reimprimir": "montacargas",
     "operador": "operador", "operador_sin_linea": "operador", "api_corregir": "operador",
     "supervisor": "supervisor", "supervisor_asignar": "supervisor", "resumen": "supervisor",
+    "api_tablero": "supervisor",
     "descargar_excel": ("operador", "supervisor"),
 }
 SESION_ADMIN_HORAS = 12
@@ -173,8 +174,14 @@ def inicio():
     El montacargas y el operador van directo a elegir su línea."""
     if g.usuario["rol"] in ("montacargas", "operador"):
         return redirect(inicio_de(g.usuario["rol"]))
-    turno, _ = registro.resumen_turno()
-    return render_template("inicio.html", turno=turno)
+    tablero = registro.tablero_turno()
+    return render_template("inicio.html", turno=tablero["turno"], tablero=tablero)
+
+
+@app.route("/api/tablero")
+def api_tablero():
+    """El tablero del supervisor en la pantalla de inicio (se actualiza solo)."""
+    return render_template("_tablero.html", tablero=registro.tablero_turno())
 
 
 PUESTOS = {"montacargas": "Montacargas", "operador": "Operador de línea"}

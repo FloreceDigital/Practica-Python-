@@ -1,11 +1,15 @@
 :root {
-  --fondo: #14171c;
-  --panel: #1f242c;
-  --borde: #323945;
-  --texto: #f2f4f7;
-  --tenue: #9aa4b2;
-  --verde: #1fa463;
-  --verde-osc: #17804d;
+  /* Colores de Zulka: verde de la marca y crema de la flor */
+  --marca: #047537;
+  --marca-osc: #035a2a;
+  --crema: #F6EACB;
+  --fondo: #111612;
+  --panel: #1b221d;
+  --borde: #2e3a32;
+  --texto: #f3f5f2;
+  --tenue: #a3ada5;
+  --verde: #0b8a45;
+  --verde-osc: #047537;
   --rojo: #d64545;
   --amarillo: #f2b84b;
   --radio: 14px;
@@ -28,13 +32,17 @@ button:active { transform: scale(0.98); }
   display: flex;
   flex-wrap: wrap;
   gap: 8px 24px;
-  align-items: baseline;
-  padding: 16px 20px;
-  border-bottom: 1px solid var(--borde);
+  align-items: center;
+  padding: 12px 20px;
+  background: var(--marca);
+  color: var(--crema);
+  border-bottom: 3px solid var(--crema);
 }
-.barra h1 { margin: 0; font-size: 1.5rem; }
-.barra .dato { color: var(--tenue); font-size: 1.1rem; }
-.barra .dato b { color: var(--texto); }
+.barra .marca { display: flex; align-items: center; margin-right: -10px; }
+.barra .marca img { width: 40px; height: 40px; display: block; }
+.barra h1 { margin: 0; font-size: 1.5rem; color: var(--crema); }
+.barra .dato { color: rgba(246, 234, 203, 0.8); font-size: 1.1rem; }
+.barra .dato b { color: #fff; }
 .barra .alerta b { color: var(--amarillo); }
 
 main { padding: 20px; max-width: 1000px; margin: 0 auto; }
@@ -158,8 +166,8 @@ a { color: inherit; }
 a.presentacion { text-decoration: none; color: var(--texto); display: block; }
 .lineas .nombre { font-size: 2.4rem; }
 .barra .cambiar {
-  margin-left: auto; color: var(--texto); text-decoration: none;
-  border: 2px solid var(--borde); border-radius: 10px; padding: 8px 14px;
+  margin-left: auto; color: var(--crema); text-decoration: none;
+  border: 2px solid rgba(246, 234, 203, 0.55); border-radius: 10px; padding: 8px 14px;
 }
 h2 { font-size: 1.3rem; margin: 28px 0 12px; }
 .titulo-seccion { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
@@ -341,9 +349,43 @@ a.btn-grande { text-decoration: none; text-align: center; margin-top: 16px; }
 .ck-quien .btn-texto { padding: 6px 12px; margin-left: 6px; }
 [hidden] { display: none !important; }
 .tabla-ck td:last-child { white-space: normal; min-width: 260px; }
-.usuario-sesion { margin-left: auto; display: flex; align-items: center; gap: 12px; color: var(--tenue); }
-.usuario-sesion b { color: var(--texto); }
-.usuario-sesion a:not(.cambiar) { color: var(--tenue); }
+.usuario-sesion { margin-left: auto; display: flex; align-items: center; gap: 12px; color: var(--crema); }
+.usuario-sesion b { color: #fff; }
+.usuario-sesion a:not(.cambiar) { color: var(--crema); }
 .entrar { margin: 24px auto; }
 .entrar input { font-size: 1.3rem !important; padding: 14px !important; }
 .entrar button { min-height: 60px; font-size: 1.3rem; }
+
+/* --- Tablero del supervisor (inicio) --- */
+.tab-resumen { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 4px; }
+.tab-resumen > div { background: var(--panel); border: 2px solid var(--borde); border-radius: var(--radio);
+  padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; }
+.tab-resumen .num { font-size: 2.2rem; font-weight: 800; line-height: 1; color: var(--crema); }
+.tab-resumen .num small { font-size: 1.2rem; color: var(--tenue); font-weight: 600; }
+.tab-resumen .et { color: var(--tenue); font-size: 0.95rem; }
+.tab-lineas { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+.tab-linea { background: var(--panel); border: 2px solid var(--borde); border-left-width: 8px; border-radius: var(--radio);
+  padding: 12px 16px; display: flex; flex-direction: column; gap: 6px; }
+.tab-linea.est-ok { border-left-color: #2fbf6c; }
+.tab-linea.est-alerta { border-left-color: var(--amarillo); }
+.tab-linea.est-esp { border-left-color: #c9952f; }
+.tab-linea.est-cerrada { border-left-color: #c46464; }
+.tab-linea.est-sin { border-left-color: var(--borde); opacity: 0.8; }
+.tl-cab { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 1.2rem; }
+.tl-cab .chip { white-space: nowrap; flex: none; }
+.tl-prod { font-weight: 700; color: var(--crema); }
+.tab-pie { margin-top: 14px; }
+.tl-dato { color: var(--texto); font-size: 0.95rem; }
+.tl-dato.tenue, .tab-mc-item .tl-dato { color: var(--tenue); }
+.tchip-ok { background: #173a26; color: #6fe0a0; }
+.tchip-alerta { background: #3d3115; color: #f2b84b; }
+.tchip-esp { background: #3d3115; color: #e9c27a; }
+.tchip-cerrada { background: #3a2a2a; color: #ff9b9b; }
+.tchip-sin { background: #262b28; color: var(--tenue); }
+.tab-mc { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
+.tab-mc-item { display: flex; gap: 12px; align-items: flex-start; background: var(--panel); border: 2px solid var(--borde);
+  border-radius: var(--radio); padding: 12px 14px; }
+.tab-mc-item .punto { width: 14px; height: 14px; border-radius: 50%; background: #2fbf6c; margin-top: 5px; flex: none;
+  box-shadow: 0 0 0 4px rgba(47, 191, 108, 0.18); }
+.tab-mc-item.inactivo .punto { background: var(--amarillo); box-shadow: 0 0 0 4px rgba(242, 184, 75, 0.18); }
+.flor-entrar { display: block; width: 96px; height: 96px; margin: 8px auto 0; padding: 14px; border-radius: 24px; background: var(--marca); }

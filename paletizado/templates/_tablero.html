@@ -1,0 +1,44 @@
+{# Tablero del turno para el supervisor. Lo recarga /api/tablero cada 30 segundos. #}
+<div class="tab-resumen">
+  <div><span class="num">{{ tablero.operando }}<small>/{{ tablero.lineas|length }}</small></span><span class="et">Líneas operando</span></div>
+  <div><span class="num">{{ tablero.montacargas|length }}</span><span class="et">Montacargas activos</span></div>
+  <div><span class="num">{{ tablero.tarimas }}</span><span class="et">Tarimas del turno</span></div>
+  <div><span class="num">{{ "{:,.0f}".format(tablero.libras) }}</span><span class="et">Libras</span></div>
+</div>
+
+<h2>Líneas</h2>
+<div class="tab-lineas">
+  {% for l in tablero.lineas %}
+    <div class="tab-linea est-{{ l.estado }}">
+      <div class="tl-cab"><b>{{ l.nombre }}</b><span class="chip tchip-{{ l.estado }}">{{ l.texto }}</span></div>
+      {% if l.producto %}<div class="tl-prod">{{ l.producto }}</div>{% endif %}
+      {% if l.operador %}<div class="tl-dato">Operador: <b>{{ l.operador }}</b></div>{% endif %}
+      <div class="tl-dato">
+        <b>{{ l.tarimas }}</b> tarima{{ "" if l.tarimas == 1 else "s" }}
+        {% if l.ultima %} · última {{ l.ultima }}{% if l.hace is not none %} ({{ "ahora" if l.hace < 1 else "hace " ~ l.hace ~ " min" }}){% endif %}{% endif %}
+      </div>
+      {% if l.montacarguista %}<div class="tl-dato tenue">Montacargas: {{ l.montacarguista }}</div>{% endif %}
+    </div>
+  {% endfor %}
+</div>
+
+<h2>Montacargas activos</h2>
+{% if tablero.montacargas %}
+  <div class="tab-mc">
+    {% for m in tablero.montacargas %}
+      <div class="tab-mc-item {{ 'inactivo' if m.inactivo }}">
+        <span class="punto" aria-hidden="true"></span>
+        <div>
+          <b>{{ m.nombre }}</b>
+          <div class="tl-dato">
+            {% if m.tarimas %}{{ m.tarimas }} tarima{{ "" if m.tarimas == 1 else "s" }} · {{ m.linea }} · última {{ m.ultima }} ({{ "ahora" if m.hace < 1 else "hace " ~ m.hace ~ " min" }})
+            {% else %}Hizo su checklist, sin tarimas todavía{% endif %}
+          </div>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+{% else %}
+  <p class="nota">Ningún montacargas ha hecho su checklist de arranque en este turno.</p>
+{% endif %}
+<p class="nota tab-pie">Supervisores en turno: {{ tablero.supervisores|join(", ") if tablero.supervisores else "ninguno ha hecho su checklist" }} · Actualizado {{ tablero.hora }}</p>

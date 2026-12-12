@@ -2,6 +2,7 @@
 {% block titulo %}Entrar{% endblock %}
 {% block barra %}<h1>Registro de tarimas</h1>{% endblock %}
 {% block contenido %}
+  <img class="flor-entrar" src="{{ url_for('static', filename='flor.svg') }}" alt="">
   <form class="formulario entrar" method="post" autocomplete="off">
     <p class="pregunta-inicio">Entra con tu usuario</p>
     {% if aviso %}<p class="aviso">{{ aviso }}</p>{% endif %}

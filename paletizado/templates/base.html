@@ -5,10 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   {% block meta %}{% endblock %}
   <title>{% block titulo %}Tarimas{% endblock %}</title>
+  <meta name="theme-color" content="#047537">
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='icono.svg') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='icono-180.png') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='estilo.css') }}">
 </head>
 <body>
-  <header class="barra">{% block barra %}{% endblock %}
+  <header class="barra"><a class="marca" href="/" aria-label="Inicio"><img src="{{ url_for('static', filename='flor.svg') }}" alt=""></a>{% block barra %}{% endblock %}
     {% if g.get("usuario") %}
       <span class="usuario-sesion"><b>{{ g.usuario.nombre }}</b>
         {% if g.usuario.rol != "admin" %}<a href="/mi-clave">Mi contraseña</a>{% endif %}

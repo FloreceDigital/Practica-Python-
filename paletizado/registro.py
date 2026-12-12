@@ -726,6 +726,93 @@ def resumen_turno():
     return turno_actual(ahora), por_linea
 
 
+def tablero_turno(minutos_sin_tarima=30):
+    """Vista del supervisor: cómo está cada línea y qué montacargas están activos."""
+    import checklists  # aquí para no hacer importación circular
+
+    ahora = datetime.now()
+    desde = inicio_turno(ahora)
+    clave = clave_turno(ahora)
+    with db.conectar() as con:
+        por_linea = {
+            f["linea_id"]: f for f in con.execute(
+                """SELECT linea_id, count(*) AS tarimas, sum(libras) AS libras, max(fecha_hora) AS ultima,
+                          (array_agg(montacarguista ORDER BY fecha_hora DESC))[1] AS montacarguista
+                   FROM tarimas WHERE estado = 'OK' AND fecha_hora >= %s GROUP BY linea_id""",
+                (desde,),
+            ).fetchall()
+        }
+        por_mc = {
+            f["persona"].lower(): f for f in con.execute(
+                """SELECT montacarguista AS persona, count(*) AS tarimas, max(fecha_hora) AS ultima,
+                          (array_agg(l.nombre ORDER BY t.fecha_hora DESC))[1] AS linea
+                   FROM tarimas t JOIN lineas l ON l.id = t.linea_id
+                   WHERE t.estado = 'OK' AND t.fecha_hora >= %s AND montacarguista <> ''
+                   GROUP BY montacarguista""",
+                (desde,),
+            ).fetchall()
+        }
+        presentaciones_por_id = {p["id"]: p for p in con.execute("SELECT * FROM presentaciones").fetchall()}
+
+    def minutos(momento):
+        return int((ahora - momento).total_seconds() // 60) if momento else None
+
+    lineas_estado = []
+    for l in lineas():
+        datos = por_linea.get(l["id"])
+        presentacion = presentaciones_por_id.get(l["presentacion_activa_id"])
+        estado_ck = checklists.estado_linea(l["id"], ahora)["estado"]
+        asignada = l["asignado_turno"] == clave
+        hace = minutos(datos["ultima"]) if datos else None
+        if not asignada:
+            estado, texto = "sin", "Sin asignar"
+        elif estado_ck == "cerrada":
+            estado, texto = "cerrada", "Cerrada"
+        elif estado_ck == "sin_arranque":
+            estado, texto = "esp", "Esperando al operador"
+        elif not (l["color_actual"] or "").strip():
+            estado, texto = "esp", "Falta el color"
+        elif hace is not None and hace >= minutos_sin_tarima:
+            estado, texto = "alerta", f"Sin tarimas hace {hace} min"
+        elif hace is None and minutos(desde) >= minutos_sin_tarima:
+            estado, texto = "alerta", "Sin tarimas aún"
+        else:
+            estado, texto = "ok", "Operando"
+        lineas_estado.append({
+            "codigo": l["codigo"], "nombre": l["nombre"], "estado": estado, "texto": texto,
+            "producto": (presentacion["nombre"] if presentacion and asignada else ""),
+            "operador": l["operador_produccion"] if asignada else "",
+            "tarimas": datos["tarimas"] if datos else 0,
+            "libras": numero_limpio(datos["libras"]) if datos else 0,
+            "ultima": datos["ultima"].strftime("%H:%M") if datos else "",
+            "hace": hace,
+            "montacarguista": datos["montacarguista"] if datos else "",
+        })
+
+    montacargas = []
+    for nombre in checklists.personas_activas("montacargas", ahora):
+        datos = por_mc.get(nombre.lower())
+        hace = minutos(datos["ultima"]) if datos else None
+        montacargas.append({
+            "nombre": nombre,
+            "tarimas": datos["tarimas"] if datos else 0,
+            "linea": datos["linea"] if datos else "",
+            "ultima": datos["ultima"].strftime("%H:%M") if datos else "",
+            "hace": hace,
+            "inactivo": hace is None or hace >= minutos_sin_tarima,
+        })
+    return {
+        "turno": turno_actual(ahora),
+        "hora": ahora.strftime("%H:%M"),
+        "lineas": lineas_estado,
+        "montacargas": montacargas,
+        "supervisores": checklists.personas_activas("supervisor", ahora),
+        "operando": sum(1 for x in lineas_estado if x["estado"] in ("ok", "alerta")),
+        "tarimas": sum(x["tarimas"] for x in lineas_estado),
+        "libras": numero_limpio(sum(x["libras"] for x in lineas_estado)),
+    }
+
+
 # --- Resumen por turno -------------------------------------------------------
 
 LB_TON_METRICA = 2204.62   # libras en una tonelada métrica

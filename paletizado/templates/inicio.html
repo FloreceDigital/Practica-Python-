@@ -5,8 +5,9 @@
   <span class="dato">Turno <b>{{ turno }}</b></span>
 {% endblock %}
 {% block contenido %}
-  {# Paso 1 del inicio: una sola pregunta, botones grandes #}
-  <p class="pregunta-inicio">¿Cuál es tu puesto?</p>
+  <section id="tablero" aria-live="polite">{% include "_tablero.html" %}</section>
+
+  <h2>Ir a</h2>
   <div class="puestos">
     <a class="puesto" href="{{ url_for('elegir_linea', puesto='montacargas') }}">
       <svg viewBox="0 0 52 52" aria-hidden="true"><rect x="4" y="18" width="24" height="18" rx="3" fill="#E0A33A"/><rect x="10" y="10" width="12" height="10" rx="2" fill="none" stroke="#E0A33A" stroke-width="3"/><rect x="30" y="6" width="4" height="34" fill="#9aa4b2"/><rect x="34" y="34" width="14" height="4" fill="#9aa4b2"/><circle cx="11" cy="40" r="5" fill="#e9edf2"/><circle cx="24" cy="40" r="5" fill="#e9edf2"/></svg>
@@ -22,4 +23,16 @@
     </a>
   </div>
   <p class="nota pie-inicio"><a href="/resumen">Resumen y Excel</a> · <a href="/menu">Códigos QR para las tabletas</a>{% if g.usuario.rol == "admin" %} · <a href="/admin">Administración</a>{% endif %}</p>
+{% endblock %}
+{% block scripts %}
+<script>
+  // El tablero se actualiza solo cada 30 segundos
+  setInterval(async () => {
+    try {
+      const r = await fetch("/api/tablero", { cache: "no-store" });
+      if (r.status === 401) { location.reload(); return; }
+      if (r.ok) document.getElementById("tablero").innerHTML = await r.text();
+    } catch (e) { /* sin red: se intenta en la siguiente vuelta */ }
+  }, 30000);
+</script>
 {% endblock %}
