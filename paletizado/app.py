@@ -14,6 +14,7 @@ Para arrancar:  python app.py
 Luego en la tablet abrir:  http://IP-DEL-SERVIDOR:5000
 """
 
+import os
 import socket
 import time
 from datetime import date, datetime, timedelta
@@ -33,6 +34,18 @@ import registro
 import sheets
 
 app = Flask(__name__)
+
+
+@app.url_defaults
+def _version_de_estaticos(endpoint, values):
+    """Agrega ?v=<fecha del archivo> a estilo.css, la flor, etc. Así, al actualizar
+    la app, las tabletas bajan los colores y el logo nuevos y no usan los guardados."""
+    if endpoint == "static" and "filename" in values:
+        try:
+            values["v"] = int(os.stat(os.path.join(app.static_folder, values["filename"])).st_mtime)
+        except OSError:
+            pass
+
 app.config.update(SESSION_COOKIE_SAMESITE="Lax", SESSION_COOKIE_HTTPONLY=True)
 
 
