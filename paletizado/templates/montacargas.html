@@ -4,9 +4,8 @@
   {# Pantalla del montacarguista: solo lo que necesita quien pone etiquetas #}
   <h1>{{ linea.nombre }}</h1>
   <span class="dato">Turno {{ turno }}: <b>{{ total }}</b> tarimas</span>
-  <button class="cambiar" id="btn-quien" type="button">Montacargas: <b id="quien-nombre">—</b></button>
-  <button class="cambiar" id="btn-cierre-mc" type="button">Cierre (checklist)</button>
-  <a class="cambiar" href="/">← Inicio</a>
+  <a class="cambiar" href="{{ url_for('checklist', rol='montacargas', tipo='cierre', volver='/') }}">Cierre de turno (checklist)</a>
+  <a class="cambiar" href="/">← Líneas</a>
 {% endblock %}
 {% block contenido %}
     {% macro tarjeta(p, activo) %}
@@ -28,23 +27,12 @@
       </button>
     {% endmacro %}
 
-    <!-- Paso 0: quién maneja el montacargas (una vez por turno) -->
-    <section id="paso-quien" class="oculto">
-      <p class="pregunta">¿Quién maneja el montacargas en este turno?</p>
-      <div class="presentaciones lineas">
-        {% for n in montacarguistas %}
-          <button class="presentacion persona" data-nombre="{{ n }}"><div class="desc">{{ n }}</div></button>
-        {% endfor %}
-      </div>
-      <form id="form-quien" class="formulario lote-otro">
-        <label>{{ "Otro:" if montacarguistas else "Escribe tu nombre:" }}
-          <input id="quien-otro" autocomplete="off"></label>
-        <button type="submit">Continuar</button>
-      </form>
-    </section>
-
     <!-- Paso 1: el producto. Si el operador ya indicó cuál se corre, solo se muestra ese. -->
     <section id="paso-elegir">
+      {% if not checklist_hecho %}
+        <p class="aviso aviso-alerta">Para imprimir con tu usuario primero haz el
+          <a href="{{ url_for('checklist', rol='montacargas', tipo='arranque', volver=url_for('montacargas', codigo=linea.codigo)) }}">checklist de arranque del montacargas</a>.</p>
+      {% endif %}
       {% if activa and not faltan %}
         <p class="pregunta">Cuando se llene una tarima, toca el producto:</p>
         <div class="presentaciones uno">{{ tarjeta(activa, True) }}</div>
@@ -142,6 +130,7 @@
       if (document.hidden || $("paso-elegir").classList.contains("oculto")) return;
       try {
         const r = await fetch("/api/linea/" + encodeURIComponent(LINEA) + "/version", { cache: "no-store" });
+        if (r.status === 401) { location.reload(); return; }  // cambió el turno: pide usuario otra vez
         if (!r.ok) return;
         const { version } = await r.json();
         if (version !== VERSION && !$("paso-elegir").classList.contains("oculto")) {
@@ -150,34 +139,8 @@
       } catch (e) { /* sin red: se intenta otra vez en unos segundos */ }
     }, 5000);
 
-    // Quién ya hizo su checklist de arranque en este turno
-    const LISTOS = {{ listos|tojson }}.map((n) => n.toLowerCase());
-    const AQUI = "/linea/" + encodeURIComponent(LINEA);
-    function irAlChecklist(tipo, nombre, volver) {
-      location.href = "/checklist/montacargas/" + tipo + "?persona=" + encodeURIComponent(nombre || "")
-        + "&volver=" + encodeURIComponent(volver);
-    }
-
-    // El nombre del montacarguista se guarda en la tablet y se vuelve a
-    // preguntar cuando cambia el turno.
-    function leerQuien() {
-      try {
-        const g = JSON.parse(localStorage.getItem("montacarguista") || "null");
-        return g && g.turno === CLAVE_TURNO ? g.nombre : "";
-      } catch (e) { return ""; }
-    }
-    function guardarQuien(nombre) {
-      // Sin su checklist de arranque del turno no puede imprimir: primero el checklist
-      if (!LISTOS.includes(nombre.toLowerCase())) { irAlChecklist("arranque", nombre, AQUI); return; }
-      try { localStorage.setItem("montacarguista", JSON.stringify({ nombre, turno: CLAVE_TURNO })); } catch (e) {}
-      quien = nombre;
-      $("quien-nombre").textContent = nombre;
-      mostrar("paso-elegir");
-    }
-    let quien = leerQuien();
-
     function mostrar(paso) {
-      for (const id of ["paso-quien", "paso-elegir", "paso-confirmar", "paso-listo"]) {
+      for (const id of ["paso-elegir", "paso-confirmar", "paso-listo"]) {
         $(id).classList.toggle("oculto", id !== paso);
       }
     }
@@ -187,22 +150,6 @@
       clearTimeout(regresoAuto);
       location.href = VOLVER;   // recarga para refrescar el conteo del turno
     }
-
-    // Paso 0
-    document.querySelectorAll(".persona").forEach((b) => { b.onclick = () => guardarQuien(b.dataset.nombre); });
-    $("form-quien").onsubmit = (e) => {
-      e.preventDefault();
-      const n = $("quien-otro").value.trim();
-      if (n) guardarQuien(n);
-    };
-    $("btn-quien").onclick = () => mostrar("paso-quien");
-    $("quien-nombre").textContent = quien || "—";
-    if (quien && !LISTOS.includes(quien.toLowerCase())) irAlChecklist("arranque", quien, AQUI);
-    else if (!quien) mostrar("paso-quien");
-    $("btn-cierre-mc").onclick = () => {
-      if (!quien) { mostrar("paso-quien"); return; }
-      irAlChecklist("cierre", quien, "/");
-    };
 
     // Reimprimir la última etiqueta de la línea (por si se acabó el rollo). No registra nada nuevo.
     if ($("btn-reimp-ultima")) {
@@ -272,7 +219,7 @@
       $("conf-error").textContent = "";
       const cuerpo = {
         linea: LINEA, presentacion_id: Number(seleccion.id),
-        montacarguista: quien, comentarios: $("comentario").value,
+        comentarios: $("comentario").value,
         confirmar_duplicado: confirmarDuplicado,
         sello: $("sello").value,
       };

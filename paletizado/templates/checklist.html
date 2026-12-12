@@ -7,25 +7,9 @@
   <a class="cambiar" href="/">← Inicio</a>
 {% endblock %}
 {% block contenido %}
-  {# Paso 1: quién llena el checklist #}
-  <section id="ck-quien" class="{{ 'oculto' if persona }}">
-    <p class="pregunta-inicio">¿Quién eres?</p>
-    <div class="presentaciones lineas">
-      {% for n in nombres %}
-        <button class="presentacion persona" type="button" data-nombre="{{ n }}"><div class="desc">{{ n }}</div></button>
-      {% endfor %}
-    </div>
-    <form id="ck-form-quien" class="formulario lote-otro">
-      <label>{{ "Otro:" if nombres else "Escribe tu nombre:" }}
-        <input id="ck-otro" autocomplete="off"></label>
-      <button type="submit">Continuar</button>
-    </form>
-  </section>
-
   {# Paso 2: los puntos, con Sí / No grandes #}
-  <section id="ck-puntos" class="{{ 'oculto' if not persona }}">
-    <p class="ck-quien">Lo llena: <b id="ck-nombre">{{ persona }}</b>
-      <button class="btn-texto" type="button" id="ck-cambiar">cambiar</button></p>
+  <section id="ck-puntos">
+    <p class="ck-quien">Lo llena: <b>{{ persona }}</b></p>
     {% if tipo == "arranque" and rol == "operador" %}
       <p class="nota">Hasta que guardes este checklist, la tablet del montacargas de esta línea no imprime.</p>
     {% elif tipo == "arranque" and rol == "montacargas" %}
@@ -61,47 +45,7 @@
   const ROL = {{ rol|tojson }}, TIPO = {{ tipo|tojson }};
   const LINEA = {{ (linea.codigo if linea else "")|tojson }};
   const VOLVER = {{ volver|tojson }};
-  const CLAVE_TURNO = {{ clave_turno|tojson }};
-  const ACTIVAS = {{ activas|tojson }}.map((n) => n.toLowerCase());
   const $ = (id) => document.getElementById(id);
-  let persona = {{ persona|tojson }};
-
-  // Lo que recuerda la tablet: el supervisor en una cookie (lo lee su pantalla),
-  // el montacarguista en la tablet (como antes).
-  function recordar(nombre, activo) {
-    if (ROL === "supervisor") {
-      document.cookie = activo
-        ? "supervisor=" + encodeURIComponent(nombre) + "; path=/; max-age=" + 60 * 60 * 12
-        : "supervisor=; path=/; max-age=0";
-    } else if (ROL === "montacargas") {
-      try {
-        if (activo) localStorage.setItem("montacarguista", JSON.stringify({ nombre, turno: CLAVE_TURNO }));
-        else localStorage.removeItem("montacarguista");
-      } catch (e) {}
-    }
-  }
-
-  function elegir(nombre) {
-    nombre = nombre.trim();
-    if (!nombre) return;
-    // Si ya hizo su arranque en este turno (en otra tablet), no lo repite
-    if (TIPO === "arranque" && ACTIVAS.includes(nombre.toLowerCase())) {
-      recordar(nombre, true);
-      location.href = VOLVER;
-      return;
-    }
-    persona = nombre;
-    $("ck-nombre").textContent = nombre;
-    $("ck-quien").classList.add("oculto");
-    $("ck-puntos").classList.remove("oculto");
-    window.scrollTo(0, 0);
-  }
-  document.querySelectorAll("#ck-quien .persona").forEach((b) => b.onclick = () => elegir(b.dataset.nombre));
-  $("ck-form-quien").onsubmit = (e) => { e.preventDefault(); elegir($("ck-otro").value); };
-  $("ck-cambiar").onclick = () => {
-    $("ck-puntos").classList.add("oculto");
-    $("ck-quien").classList.remove("oculto");
-  };
 
   document.querySelectorAll(".ck-punto[data-id]").forEach((li) => {
     const si = li.querySelector(".ck-si"), no = li.querySelector(".ck-no");
@@ -128,12 +72,11 @@
     try {
       const r = await fetch("/api/checklist", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ rol: ROL, tipo: TIPO, persona, linea: LINEA, respuestas,
+        body: JSON.stringify({ rol: ROL, tipo: TIPO, linea: LINEA, respuestas,
                                comentarios: $("ck-comentarios").value }),
       });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || "No se pudo guardar");
-      recordar(persona, TIPO === "arranque");
       location.href = VOLVER;
     } catch (e) {
       $("ck-error").textContent = e.message;

@@ -1,28 +1,31 @@
 """
 Registro de tarimas - todas las líneas.
 
-Pantallas:
-  /                    -> Tablet: elegir línea (si una tablet atiende varias líneas).
+Pantallas (cada persona entra con su usuario y contraseña, ver auth.py):
+  /entrar              -> Usuario y contraseña.
+  /                    -> Inicio: elegir puesto y línea.
   /linea/L4            -> Tablet del montacargas para la Línea 4.
-  /operador/L4         -> Operador de la Línea 4: lote, resumen del turno, últimas tarimas.
+  /operador/L4         -> Operador de la Línea 4: color, lotes, resumen del turno.
+  /supervisor          -> Supervisor: asignación de líneas y checklists.
   /resumen             -> Todas las líneas del turno + descarga de Excel.
-  /admin               -> Líneas, presentaciones e impresoras (pide usuario y contraseña).
+  /admin               -> Líneas, presentaciones, personal, usuarios y checklists.
 
 Para arrancar:  python app.py
 Luego en la tablet abrir:  http://IP-DEL-SERVIDOR:5000
 """
 
-import hmac
 import socket
+import time
 from datetime import date, datetime, timedelta
-from urllib.parse import unquote
 
+from flask.sessions import SecureCookieSessionInterface
 from flask import (
-    Flask, Response, abort, jsonify, redirect, render_template, request, send_file, url_for,
+    Flask, abort, g, jsonify, redirect, render_template, request, send_file, session, url_for,
 )
 
 import psycopg
 
+import auth
 import checklists
 import config
 import etiquetas
@@ -30,6 +33,129 @@ import registro
 import sheets
 
 app = Flask(__name__)
+app.config.update(SESSION_COOKIE_SAMESITE="Lax", SESSION_COOKIE_HTTPONLY=True)
+
+
+class _SesionConLlave(SecureCookieSessionInterface):
+    """La llave de las sesiones vive en la base de datos: se lee en la primera petición
+    (si PostgreSQL todavía no arranca, se reintenta en la siguiente)."""
+
+    def get_signing_serializer(self, app):
+        if not app.secret_key:
+            try:
+                app.secret_key = auth.llave_secreta()
+            except psycopg.OperationalError:
+                return None
+        return super().get_signing_serializer(app)
+
+
+app.session_interface = _SesionConLlave()
+
+
+# --- Usuarios y permisos --------------------------------------------------------
+
+# Pantallas que no piden usuario
+PUBLICAS = {"entrar", "salir", "static", "menu"}
+# Qué puesto necesita cada pantalla (None = cualquiera que haya entrado).
+# Lo que no esté aquí es solo para Administración.
+AREA = {
+    "inicio": None, "mi_clave": None, "api_version_linea": None, "etiqueta": None,
+    "api_checklist": None,  # se revisa adentro según el checklist
+    "montacargas": "montacargas", "api_registrar": "montacargas", "api_reimprimir": "montacargas",
+    "operador": "operador", "operador_sin_linea": "operador", "api_corregir": "operador",
+    "supervisor": "supervisor", "supervisor_asignar": "supervisor", "resumen": "supervisor",
+    "descargar_excel": ("operador", "supervisor"),
+}
+SESION_ADMIN_HORAS = 12
+
+
+def _area(endpoint):
+    if endpoint == "elegir_linea":
+        return request.view_args.get("puesto")
+    if endpoint == "checklist":
+        return request.view_args.get("rol")
+    return AREA.get(endpoint, "admin")
+
+
+def inicio_de(rol):
+    """A dónde llega cada puesto al entrar."""
+    return {"montacargas": url_for("elegir_linea", puesto="montacargas"),
+            "operador": url_for("elegir_linea", puesto="operador"),
+            "supervisor": url_for("supervisor")}.get(rol, url_for("inicio"))
+
+
+@app.before_request
+def control_de_acceso():
+    if not app.secret_key:
+        auth.llave_secreta()  # sin base de datos: muestra el aviso «No hay conexión»
+    endpoint = request.endpoint
+    g.usuario = None
+    if endpoint is None or endpoint in PUBLICAS:
+        return None
+
+    u = session.get("u")
+    vencida = (
+        not u
+        or (u["rol"] != "admin" and u.get("turno") != registro.clave_turno())
+        or (u["rol"] == "admin" and time.time() - u.get("desde", 0) > SESION_ADMIN_HORAS * 3600)
+        or not auth.sigue_activa(u["id"])
+    )
+    if vencida:
+        aviso = "turno" if u else ""
+        session.clear()
+        if request.path.startswith("/api/"):
+            return jsonify(error="Tu sesión terminó (cambió el turno). Vuelve a entrar con tu usuario."), 401
+        return redirect(url_for("entrar", siguiente=request.full_path.rstrip("?"), aviso=aviso or None))
+    g.usuario = u
+
+    area = _area(endpoint)
+    areas = area if isinstance(area, tuple) else (area,)
+    if area is not None and not any(auth.puede(u["rol"], a) for a in areas):
+        if request.path.startswith("/api/"):
+            return jsonify(error="Tu usuario no tiene permiso para esto."), 403
+        return render_template("sin_permiso.html", volver=inicio_de(u["rol"])), 403
+    return None
+
+
+@app.route("/entrar", methods=["GET", "POST"])
+def entrar():
+    siguiente = request.values.get("siguiente", "")
+    error = ""
+    if request.method == "POST":
+        try:
+            persona = auth.entrar(request.form.get("usuario", ""), request.form.get("clave", ""))
+        except auth.ErrorUsuario as e:
+            error = str(e)
+        else:
+            session.clear()
+            session["u"] = {**persona, "turno": registro.clave_turno(), "desde": time.time()}
+            destino = _volver_seguro(siguiente, "")
+            # Solo regresa a la pantalla que pidió si su puesto la puede ver
+            if destino and destino.split("?")[0] not in ("/", "/entrar", "/salir"):
+                return redirect(destino)
+            return redirect(inicio_de(persona["rol"]))
+    aviso = ("Tu sesión terminó (cambió el turno o cambiaron tu usuario). Vuelve a entrar."
+             if request.args.get("aviso") == "turno" else "")
+    return render_template("entrar.html", siguiente=siguiente, error=error, aviso=aviso,
+                           usuario=request.form.get("usuario", ""))
+
+
+@app.route("/salir")
+def salir():
+    session.clear()
+    return redirect(url_for("entrar"))
+
+
+@app.route("/mi-clave", methods=["GET", "POST"])
+def mi_clave():
+    mensaje = error = ""
+    if request.method == "POST":
+        try:
+            auth.cambiar_mi_clave(g.usuario["id"], request.form.get("actual", ""), request.form.get("nueva", ""))
+            mensaje = "Contraseña cambiada."
+        except auth.ErrorUsuario as e:
+            error = str(e)
+    return render_template("mi_clave.html", mensaje=mensaje, error=error, volver=inicio_de(g.usuario["rol"]))
 
 
 @app.template_filter("hora12")
@@ -43,7 +169,10 @@ def hora12(hhmmss):
 
 @app.route("/")
 def inicio():
-    """Pantalla de inicio: ¿cuál es tu puesto? (montacargas, operador o supervisión)."""
+    """Pantalla de inicio: ¿cuál es tu puesto? (montacargas, operador o supervisión).
+    El montacargas y el operador van directo a elegir su línea."""
+    if g.usuario["rol"] in ("montacargas", "operador"):
+        return redirect(inicio_de(g.usuario["rol"]))
     turno, _ = registro.resumen_turno()
     return render_template("inicio.html", turno=turno)
 
@@ -85,6 +214,11 @@ def montacargas(codigo):
     linea = registro.linea_por_codigo(codigo)
     if linea is None or not linea["activa"]:
         abort(404)
+    # El montacarguista hace su checklist de arranque antes de ver la pantalla
+    nombre = g.usuario["nombre"]
+    if g.usuario["rol"] == "montacargas" and not checklists.persona_activa("montacargas", nombre):
+        return redirect(url_for("checklist", rol="montacargas", tipo="arranque",
+                                volver=url_for("montacargas", codigo=codigo)))
     turno, totales = registro.resumen_turno()
     ahora = datetime.now()
     presentaciones = registro.presentaciones_de_linea(linea["id"])
@@ -98,9 +232,9 @@ def montacargas(codigo):
         activa=activa,
         faltan=registro.faltantes_corrida(linea, activa),
         espera_supervisor=linea["asignado_turno"] != registro.clave_turno(ahora),
-        montacarguistas=[p["nombre"] for p in registro.personas("montacargas")],
-        # Quién ya hizo su checklist de arranque en este turno (los demás tienen que hacerlo)
-        listos=checklists.personas_activas("montacargas", ahora),
+        nombre=nombre,
+        # El supervisor puede ver la pantalla, pero para imprimir necesita el checklist del montacargas
+        checklist_hecho=checklists.persona_activa("montacargas", nombre),
         turno=turno,
         clave_turno=registro.clave_turno(ahora),
         total=totales.get(linea["id"], {}).get("tarimas", 0),
@@ -199,6 +333,7 @@ def operador(codigo):
         activa=activa,
         faltan=registro.faltantes_corrida(linea, activa),
         lote_auto=registro.lote_automatico(datetime.now()),
+        lote_manual=registro.lote_manual_vigente(linea),
         lote=registro.lote_de_linea(linea),
         guardado=request.args.get("guardado") == "1",
         lotes_film=registro.lotes_material_recientes("lote_film"),
@@ -229,28 +364,32 @@ def checklist(rol, tipo):
         if linea is None:
             abort(404)
     turno, _ = registro.resumen_turno()
+    volver = _volver_seguro(request.args.get("volver", ""), "/")
+    # Al cerrar su turno, el montacarguista y el supervisor salen de la app
+    if tipo == "cierre" and rol in ("montacargas", "supervisor") and g.usuario["rol"] == rol:
+        volver = url_for("salir")
     return render_template(
         "checklist.html",
         rol=rol, tipo=tipo, linea=linea,
         puesto=checklists.PUESTOS[rol],
         titulo=checklists.nombre_tipo(rol, tipo),
         puntos=checklists.puntos(rol, tipo),
-        nombres=[p["nombre"] for p in registro.personas(rol)],
-        persona=request.args.get("persona", "").strip(),
-        # Quien ya hizo su arranque en el turno no lo repite al cambiar de tablet
-        activas=checklists.personas_activas(rol) if rol != "operador" else [],
-        volver=_volver_seguro(request.args.get("volver", ""), "/"),
+        persona=g.usuario["nombre"],
+        volver=volver,
         turno=turno,
-        clave_turno=registro.clave_turno(),
     )
 
 
 @app.post("/api/checklist")
 def api_checklist():
     datos = request.get_json(force=True)
+    rol = str(datos.get("rol", ""))
+    if not auth.puede(g.usuario["rol"], rol):
+        return jsonify(error="Tu usuario no puede llenar este checklist."), 403
     try:
+        # El checklist queda a nombre de quien entró con su usuario
         checklist_id = checklists.guardar(
-            str(datos.get("rol", "")), str(datos.get("tipo", "")), str(datos.get("persona", "")),
+            rol, str(datos.get("tipo", "")), g.usuario["nombre"],
             datos.get("respuestas") or [], linea_codigo=str(datos.get("linea") or ""),
             comentarios=str(datos.get("comentarios", "")),
         )
@@ -265,7 +404,7 @@ def api_checklist():
 def supervisor():
     """El supervisor (con su arranque de turno hecho) asigna a cada línea el producto,
     el operador y los auxiliares, y ve cómo va cada una."""
-    nombre = unquote(request.cookies.get("supervisor", "")).strip()
+    nombre = g.usuario["nombre"]
     if not checklists.persona_activa("supervisor", nombre):
         return redirect(url_for("checklist", rol="supervisor", tipo="arranque", volver="/supervisor"))
     turno, totales = registro.resumen_turno()
@@ -301,7 +440,7 @@ def supervisor():
 
 @app.post("/supervisor/asignar/<codigo>")
 def supervisor_asignar(codigo):
-    nombre = unquote(request.cookies.get("supervisor", "")).strip()
+    nombre = g.usuario["nombre"]
     if not checklists.persona_activa("supervisor", nombre):
         return redirect(url_for("supervisor"))
     f = request.form
@@ -332,6 +471,7 @@ def resumen():
     return render_template(
         "resumen.html",
         lineas=todas,
+        lotes={l["id"]: registro.lote_de_linea(l) for l in todas},
         checklists_turno=checklists.del_turno(),
         turno=turno,
         totales=totales,
@@ -394,7 +534,7 @@ def api_registrar():
             datos.get("linea", ""),
             int(datos.get("presentacion_id", 0)),
             int(fardos) if fardos is not None else None,
-            montacarguista=str(datos.get("montacarguista", ""))[:100],
+            montacarguista=g.usuario["nombre"],
             bolsas=int(datos["bolsas"]) if datos.get("bolsas") is not None else None,
             libras=int(datos["libras"]) if datos.get("libras") not in (None, "") else None,
             sello=str(datos.get("sello", "")),
@@ -421,6 +561,7 @@ def api_corregir():
     try:
         tarimas = registro.corregir_tarimas(
             datos.get("folios") or [], datos.get("cambios") or {}, str(datos.get("motivo", "")),
+            usuario=g.usuario["nombre"],
         )
     except registro.ErrorRegistro as error:
         return jsonify(error=str(error)), 400
@@ -439,23 +580,6 @@ def api_anular(folio):
 
 
 # --- Administración -----------------------------------------------------------
-
-@app.before_request
-def proteger_admin():
-    if not request.path.startswith("/admin"):
-        return None
-    auth = request.authorization
-    if (
-        auth
-        and hmac.compare_digest(auth.username or "", config.ADMIN_USUARIO)
-        and hmac.compare_digest(auth.password or "", config.ADMIN_CONTRASENA)
-    ):
-        return None
-    return Response(
-        "Se necesita usuario y contraseña", 401,
-        {"WWW-Authenticate": 'Basic realm="Administracion de tarimas"'},
-    )
-
 
 @app.route("/admin")
 def admin():
@@ -485,6 +609,28 @@ def admin_personas():
         roles=registro.ROLES,
         mensaje=request.args.get("mensaje", ""),
     )
+
+
+@app.route("/admin/personas/<int:persona_id>/acceso", methods=["GET", "POST"])
+def admin_persona_acceso(persona_id):
+    persona = next((p for p in registro.personas(solo_activas=False) if p["id"] == persona_id), None)
+    if persona is None:
+        abort(404)
+    error = ""
+    if request.method == "POST":
+        try:
+            if request.form.get("quitar") == "1":
+                auth.quitar_acceso(persona_id)
+                return redirect(url_for("admin_personas", mensaje=f"{persona['nombre']} ya no puede entrar"))
+            auth.guardar_acceso(persona_id, request.form.get("usuario", ""), request.form.get("clave", ""))
+            return redirect(url_for("admin_personas", mensaje=f"Acceso de {persona['nombre']} guardado"))
+        except auth.ErrorUsuario as e:
+            error = str(e)
+    sugerido = persona["usuario"] or "".join(
+        c for c in (persona["nombre"].split()[0] + (persona["nombre"].split()[-1][:1] if len(persona["nombre"].split()) > 1 else "")).lower()
+        if c.isalnum())
+    return render_template("admin_acceso.html", persona=persona, sugerido=sugerido, error=error,
+                           roles=registro.ROLES, minimo=auth.CLAVE_MINIMA)
 
 
 @app.post("/admin/personas/<int:persona_id>/activa")

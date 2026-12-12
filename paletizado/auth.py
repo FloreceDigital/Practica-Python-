@@ -1,0 +1,172 @@
+"""
+Usuarios, contraseñas y permisos.
+
+Cada persona entra con su usuario y contraseña y solo ve lo de su puesto:
+- montacargas: solo la pantalla del montacargas (etiquetas y su checklist).
+- operador:    solo la pantalla del operador (arranque/cierre de línea, color y lotes).
+- supervisor:  todo lo anterior, más su pantalla, el resumen y el Excel.
+- admin:       todo, incluida la Administración (usuario y contraseña de CONTRASENAS.txt).
+
+La sesión dura un turno: al cambiar de turno se vuelve a pedir la contraseña, así
+la tablet compartida nunca registra tarimas a nombre de quien ya se fue.
+"""
+
+import hmac
+import secrets
+import time
+
+from werkzeug.security import check_password_hash, generate_password_hash
+
+import config
+import db
+import registro
+
+# Qué pantallas ve cada puesto
+ACCESO = {
+    "montacargas": {"montacargas"},
+    "operador": {"operador"},
+    "supervisor": {"montacargas", "operador", "supervisor"},
+    "admin": {"montacargas", "operador", "supervisor", "admin"},
+}
+PUESTOS_CON_USUARIO = ("montacargas", "operador", "supervisor")
+CLAVE_MINIMA = 4
+
+# Freno a quien prueba muchas contraseñas: 5 errores seguidos -> esperar 1 minuto
+_fallos = {}
+INTENTOS = 5
+ESPERA = 60
+
+
+class ErrorUsuario(Exception):
+    pass
+
+
+def puede(rol, area):
+    return area in ACCESO.get(rol, set())
+
+
+def llave_secreta():
+    """Llave que firma las sesiones. Se crea una vez y se guarda en la base de datos,
+    así las sesiones sobreviven a un reinicio de la PC."""
+    with db.conectar() as con:
+        fila = con.execute("SELECT valor FROM ajustes WHERE clave = 'llave_sesion'").fetchone()
+        if fila:
+            return fila["valor"]
+        llave = secrets.token_hex(32)
+        con.execute(
+            "INSERT INTO ajustes (clave, valor) VALUES ('llave_sesion', %s) ON CONFLICT (clave) DO NOTHING",
+            (llave,),
+        )
+        return con.execute("SELECT valor FROM ajustes WHERE clave = 'llave_sesion'").fetchone()["valor"]
+
+
+def bloqueado(usuario):
+    """Segundos que faltan para poder intentar otra vez (0 si puede)."""
+    fallos, desde = _fallos.get(usuario.lower(), (0, 0))
+    if fallos >= INTENTOS:
+        falta = int(ESPERA - (time.time() - desde))
+        if falta > 0:
+            return falta
+        _fallos.pop(usuario.lower(), None)
+    return 0
+
+
+def _fallo(usuario):
+    fallos, _ = _fallos.get(usuario.lower(), (0, 0))
+    _fallos[usuario.lower()] = (fallos + 1, time.time())
+
+
+def entrar(usuario, clave):
+    """Regresa {id, nombre, rol} si el usuario y la contraseña son correctos."""
+    usuario = (usuario or "").strip()
+    clave = clave or ""
+    if not usuario or not clave:
+        raise ErrorUsuario("Escribe tu usuario y tu contraseña.")
+    espera = bloqueado(usuario)
+    if espera:
+        raise ErrorUsuario(f"Demasiados intentos. Espera {espera} segundos.")
+
+    # Cuenta de administración (la de CONTRASENAS.txt)
+    if hmac.compare_digest(usuario.lower(), config.ADMIN_USUARIO.lower()):
+        if hmac.compare_digest(clave, config.ADMIN_CONTRASENA):
+            _fallos.pop(usuario.lower(), None)
+            return {"id": 0, "nombre": "Administración", "rol": "admin"}
+        _fallo(usuario)
+        raise ErrorUsuario("Usuario o contraseña incorrectos.")
+
+    with db.conectar() as con:
+        p = con.execute(
+            """SELECT id, nombre, rol, clave_hash FROM personas
+               WHERE lower(usuario) = lower(%s) AND activa""",
+            (usuario,),
+        ).fetchone()
+    if p is None or not p["clave_hash"] or not check_password_hash(p["clave_hash"], clave):
+        _fallo(usuario)
+        raise ErrorUsuario("Usuario o contraseña incorrectos.")
+    _fallos.pop(usuario.lower(), None)
+    return {"id": p["id"], "nombre": p["nombre"], "rol": p["rol"]}
+
+
+def sigue_activa(persona_id):
+    """La persona puede seguir dentro (no la desactivaron ni le quitaron la contraseña)."""
+    if persona_id == 0:
+        return True
+    with db.conectar() as con:
+        fila = con.execute(
+            "SELECT 1 FROM personas WHERE id = %s AND activa AND clave_hash <> ''", (persona_id,)
+        ).fetchone()
+    return fila is not None
+
+
+def guardar_acceso(persona_id, usuario, clave):
+    """Admin: fija el usuario y, si se escribe, una contraseña nueva."""
+    usuario = "".join((usuario or "").split()).lower()[:40]
+    with db.conectar() as con:
+        p = con.execute("SELECT rol FROM personas WHERE id = %s", (persona_id,)).fetchone()
+        if p is None:
+            raise ErrorUsuario("Persona no encontrada.")
+        if p["rol"] not in PUESTOS_CON_USUARIO:
+            raise ErrorUsuario("Los estibadores no entran a la app; no necesitan usuario.")
+        if not usuario:
+            raise ErrorUsuario("Escribe el usuario.")
+        if usuario == config.ADMIN_USUARIO.lower():
+            raise ErrorUsuario("Ese usuario está reservado para Administración.")
+        otro = con.execute(
+            "SELECT nombre FROM personas WHERE lower(usuario) = %s AND id <> %s", (usuario, persona_id)
+        ).fetchone()
+        if otro:
+            raise ErrorUsuario(f"El usuario «{usuario}» ya lo tiene {otro['nombre']}.")
+        if clave:
+            if len(clave) < CLAVE_MINIMA:
+                raise ErrorUsuario(f"La contraseña debe tener al menos {CLAVE_MINIMA} caracteres.")
+            con.execute(
+                "UPDATE personas SET usuario = %s, clave_hash = %s WHERE id = %s",
+                (usuario, generate_password_hash(clave), persona_id),
+            )
+        else:
+            fila = con.execute("SELECT clave_hash FROM personas WHERE id = %s", (persona_id,)).fetchone()
+            if not fila["clave_hash"]:
+                raise ErrorUsuario("Escribe una contraseña para este usuario.")
+            con.execute("UPDATE personas SET usuario = %s WHERE id = %s", (usuario, persona_id))
+
+
+def quitar_acceso(persona_id):
+    with db.conectar() as con:
+        con.execute("UPDATE personas SET clave_hash = '' WHERE id = %s", (persona_id,))
+
+
+def cambiar_mi_clave(persona_id, actual, nueva):
+    if persona_id == 0:
+        raise ErrorUsuario("La contraseña de Administración se cambia en CONTRASENAS.txt (con IT).")
+    if len(nueva or "") < CLAVE_MINIMA:
+        raise ErrorUsuario(f"La contraseña nueva debe tener al menos {CLAVE_MINIMA} caracteres.")
+    with db.conectar() as con:
+        p = con.execute("SELECT clave_hash FROM personas WHERE id = %s", (persona_id,)).fetchone()
+        if p is None or not check_password_hash(p["clave_hash"], actual or ""):
+            raise ErrorUsuario("La contraseña actual no es correcta.")
+        con.execute("UPDATE personas SET clave_hash = %s WHERE id = %s",
+                    (generate_password_hash(nueva), persona_id))
+
+
+def clave_turno():
+    return registro.clave_turno()

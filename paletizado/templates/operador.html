@@ -6,8 +6,8 @@
   <span class="dato">Turno <b>{{ turno }}</b></span>
   <span class="dato">Lote <b>{{ lote }}</b></span>
   {% include "_estado_sheets.html" %}
-  <a class="cambiar" href="/resumen">Todas las líneas</a>
-  <a class="cambiar" href="/">← Inicio</a>
+  {% if g.usuario.rol in ("supervisor", "admin") %}<a class="cambiar" href="/resumen">Todas las líneas</a>{% endif %}
+  <a class="cambiar" href="/">← Líneas</a>
 {% endblock %}
 {% block contenido %}
   <div class="tarjetas">
@@ -65,7 +65,7 @@
     <datalist id="lotes-bale">{% for v in lotes_bale %}<option value="{{ v }}">{% endfor %}</datalist>
 
     <label><span>Lote de producto: se calcula solo (hoy <b>{{ lote_auto }}</b>)</span>
-      <input name="lote_manual" value="{{ linea.lote_actual }}" inputmode="numeric"
+      <input name="lote_manual" value="{{ lote_manual }}" inputmode="numeric"
              placeholder="Escribe otro lote solo si es diferente"></label>
 
     <button type="submit">Guardar color y lotes</button>

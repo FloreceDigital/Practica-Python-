@@ -341,3 +341,9 @@ a.btn-grande { text-decoration: none; text-align: center; margin-top: 16px; }
 .ck-quien .btn-texto { padding: 6px 12px; margin-left: 6px; }
 [hidden] { display: none !important; }
 .tabla-ck td:last-child { white-space: normal; min-width: 260px; }
+.usuario-sesion { margin-left: auto; display: flex; align-items: center; gap: 12px; color: var(--tenue); }
+.usuario-sesion b { color: var(--texto); }
+.usuario-sesion a:not(.cambiar) { color: var(--tenue); }
+.entrar { margin: 24px auto; }
+.entrar input { font-size: 1.3rem !important; padding: 14px !important; }
+.entrar button { min-height: 60px; font-size: 1.3rem; }

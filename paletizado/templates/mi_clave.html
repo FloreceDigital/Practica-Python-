@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block titulo %}Cambiar contraseña{% endblock %}
+{% block barra %}<h1>Cambiar mi contraseña</h1><a class="cambiar" href="{{ volver }}">← Volver</a>{% endblock %}
+{% block contenido %}
+  {% if mensaje %}<p class="aviso">{{ mensaje }}</p>{% endif %}
+  {% if error %}<p class="aviso aviso-alerta" role="alert">{{ error }}</p>{% endif %}
+  <form class="formulario" method="post" autocomplete="off">
+    <label>Contraseña actual <input name="actual" type="password" autocomplete="off" required></label>
+    <label>Contraseña nueva (mínimo 4 caracteres; puede ser un PIN de números)
+      <input name="nueva" type="password" autocomplete="off" required minlength="4"></label>
+    <button type="submit">Cambiar contraseña</button>
+  </form>
+{% endblock %}

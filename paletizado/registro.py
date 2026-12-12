@@ -77,15 +77,38 @@ def inicio_turno(momento):
     return momento.replace(hour=0, minute=0, second=0, microsecond=0)
 
 
+def dia_produccion(momento):
+    """Día de producción: empieza cuando arranca el turno 1 y dura hasta que arranca
+    el turno 1 del día siguiente (los turnos 2 y 3 pertenecen al día del turno 1)."""
+    inicio_t1 = next((inicio for n, inicio, _fin in config.TURNOS if n == 1), 0)
+    dia = momento.date()
+    return dia - timedelta(days=1) if momento.hour < inicio_t1 else dia
+
+
 def lote_automatico(momento):
     """Planta + día juliano + año. 16/nov/2026 -> 0232026."""
-    dia = momento if config.LOTE_CAMBIA == "medianoche" else inicio_turno(momento)
+    if config.LOTE_CAMBIA == "medianoche":
+        dia = momento.date()
+    elif config.LOTE_CAMBIA == "inicio_turno":
+        dia = inicio_turno(momento).date()
+    else:
+        dia = dia_produccion(momento)
     return f"{config.CODIGO_PLANTA}{dia.timetuple().tm_yday:03d}{dia:%y}"
 
 
+def lote_manual_vigente(linea, momento=None):
+    """El lote que escribió el operador solo vale el mismo día de producción en que
+    lo escribió; al arrancar el turno 1 del día siguiente se vuelve al automático."""
+    momento = momento or datetime.now()
+    if linea["lote_actual"] and linea.get("lote_manual_dia") == dia_produccion(momento).isoformat():
+        return linea["lote_actual"]
+    return ""
+
+
 def lote_de_linea(linea, momento=None):
-    """El lote manual de la línea si lo capturaron; si no, el automático."""
-    return linea["lote_actual"] or lote_automatico(momento or datetime.now())
+    """El lote manual de la línea si lo capturaron hoy; si no, el automático."""
+    momento = momento or datetime.now()
+    return lote_manual_vigente(linea, momento) or lote_automatico(momento)
 
 
 # --- Utilidades ---------------------------------------------------------------
@@ -142,11 +165,12 @@ def guardar_corrida(codigo, datos):
     material). El producto, el operador y los auxiliares los asigna el supervisor."""
     with db.conectar() as con:
         con.execute(
-            """UPDATE lineas SET lote_actual = %s, color_actual = %s, lote_film = %s,
-                   lote_bale = %s, lote_caja = %s
+            """UPDATE lineas SET lote_actual = %s, lote_manual_dia = %s, color_actual = %s,
+                   lote_film = %s, lote_bale = %s, lote_caja = %s
                WHERE codigo = %s""",
             (
                 datos.get("lote_manual", "").strip().upper(),
+                dia_produccion(datetime.now()).isoformat(),
                 datos.get("color", "").strip(),
                 datos.get("lote_film", "").strip(),
                 datos.get("lote_bale", "").strip(),

@@ -4,7 +4,7 @@
 {% block barra %}
   <h1>{{ titulo }}</h1>
   <span class="dato">Turno <b>{{ turno }}</b></span>
-  <a class="cambiar" href="/">← Atrás</a>
+  {% if g.usuario.rol in ("supervisor", "admin") %}<a class="cambiar" href="/">← Atrás</a>{% endif %}
 {% endblock %}
 {% block contenido %}
   {# Paso 2 del inicio: la línea, con su estado para saber si ya se puede imprimir #}

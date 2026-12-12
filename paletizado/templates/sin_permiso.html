@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block titulo %}Sin permiso{% endblock %}
+{% block barra %}<h1>Registro de tarimas</h1>{% endblock %}
+{% block contenido %}
+  <div class="esperando">
+    <div class="esperando-icono" aria-hidden="true">🔒</div>
+    <p class="esperando-titulo">Esta pantalla no es para tu puesto</p>
+    <p class="esperando-texto">Tu usuario solo puede entrar a las pantallas de tu puesto.</p>
+    <a class="btn-grande" href="{{ volver }}">IR A MI PANTALLA</a>
+  </div>
+{% endblock %}

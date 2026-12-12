@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block titulo %}Entrar{% endblock %}
+{% block barra %}<h1>Registro de tarimas</h1>{% endblock %}
+{% block contenido %}
+  <form class="formulario entrar" method="post" autocomplete="off">
+    <p class="pregunta-inicio">Entra con tu usuario</p>
+    {% if aviso %}<p class="aviso">{{ aviso }}</p>{% endif %}
+    {% if error %}<p class="aviso aviso-alerta" role="alert">{{ error }}</p>{% endif %}
+    <input type="hidden" name="siguiente" value="{{ siguiente }}">
+    <label>Usuario
+      <input name="usuario" value="{{ usuario }}" autocapitalize="none" autocorrect="off" spellcheck="false"
+             autocomplete="off" required autofocus></label>
+    <label>Contraseña
+      <input name="clave" type="password" autocomplete="off" required></label>
+    <button type="submit">ENTRAR</button>
+    <p class="nota">¿No tienes usuario o se te olvidó la contraseña? Pídeselo a tu supervisor o a Administración.</p>
+  </form>
+{% endblock %}

@@ -24,10 +24,13 @@ ADMIN_CONTRASENA = os.environ.get("ADMIN_CONTRASENA", "cambia-esta-contrasena")
 # Ejemplo: 16 de noviembre de 2026 -> 02 + 320 + 26 = 0232026
 CODIGO_PLANTA = "02"
 
-# Cuándo cambia el lote en el turno de noche (PENDIENTE de confirmar en planta):
+# Cuándo cambia el lote (confirmado en planta):
+#   "turno1"       -> el lote del día lo abre el turno 1; los turnos 2 y 3 siguen con ese
+#                     mismo lote (aunque el 3 pase de medianoche) hasta que arranca el
+#                     turno 1 del día siguiente.
 #   "medianoche"   -> las tarimas hechas después de las 12 llevan el lote del día nuevo
-#   "inicio_turno" -> todo el turno lleva el lote del día en que empezó el turno
-LOTE_CAMBIA = "medianoche"
+#   "inicio_turno" -> cada turno lleva el lote del día en que empezó ese turno
+LOTE_CAMBIA = "turno1"
 
 # --- Turnos: (número, hora de inicio, hora de fin) en formato 24 h ----------
 TURNOS = [

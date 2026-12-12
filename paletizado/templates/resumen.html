@@ -24,7 +24,7 @@
           {% set t = totales.get(l.id, {'tarimas': 0, 'fardos': 0, 'libras': 0}) %}
           <tr>
             <td><b>{{ l.nombre }}</b></td>
-            <td>{{ l.lote_actual or "—" }}</td>
+            <td>{{ lotes[l.id] }}</td>
             <td>{{ t.tarimas }}</td><td>{{ "{:,}".format(t.fardos) }}</td><td>{{ "{:,}".format(t.libras) }}</td>
             <td>{{ l.impresora_ip or "navegador" }}</td>
             <td><a href="/operador/{{ l.codigo }}">operador</a> · <a href="/linea/{{ l.codigo }}">tablet</a></td>

@@ -3,7 +3,6 @@
 {% block barra %}
   <h1>Supervisor</h1>
   <span class="dato">Turno <b>{{ turno }}</b></span>
-  <button class="cambiar" type="button" id="btn-cambiar-sup">Supervisor: <b>{{ nombre }}</b></button>
   <a class="cambiar" href="/">← Inicio</a>
 {% endblock %}
 {% block contenido %}
@@ -79,12 +78,4 @@
 
   <h2>Checklists del turno</h2>
   {% include "_tabla_checklists.html" %}
-{% endblock %}
-{% block scripts %}
-<script>
-  document.getElementById("btn-cambiar-sup").onclick = () => {
-    document.cookie = "supervisor=; path=/; max-age=0";
-    location.href = "/supervisor";
-  };
-</script>
 {% endblock %}

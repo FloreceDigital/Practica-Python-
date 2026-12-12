@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block titulo %}Acceso de {{ persona.nombre }}{% endblock %}
+{% block barra %}<h1>Usuario y contraseña</h1><a class="cambiar" href="/admin/personas">Volver</a>{% endblock %}
+{% block contenido %}
+  <p><b>{{ persona.nombre }}</b> · {{ roles[persona.rol] }}</p>
+  {% if error %}<p class="aviso aviso-alerta" role="alert">{{ error }}</p>{% endif %}
+  {% if persona.rol == "estibador" %}
+    <p class="nota">Los estibadores no entran a la app: no necesitan usuario.</p>
+  {% else %}
+    <form class="formulario" method="post" autocomplete="off">
+      <label>Usuario (sin espacios; ej. nombre + inicial del apellido)
+        <input name="usuario" value="{{ sugerido }}" autocapitalize="none" autocomplete="off" required></label>
+      <label>Contraseña {% if persona.clave_hash %}nueva (déjala vacía para no cambiarla){% endif %}
+        <input name="clave" type="text" autocomplete="off" minlength="{{ minimo }}"
+               placeholder="Mínimo {{ minimo }} caracteres; puede ser un PIN de números" {{ "" if persona.clave_hash else "required" }}></label>
+      <p class="nota">Dale la contraseña a la persona en privado. Después la puede cambiar ella misma en «Mi contraseña».</p>
+      <button type="submit">Guardar acceso</button>
+    </form>
+    {% if persona.clave_hash %}
+      <form method="post" class="formulario" style="margin-top:16px">
+        <input type="hidden" name="quitar" value="1">
+        <button type="submit" class="secundario-form">Quitar acceso (ya no podrá entrar)</button>
+      </form>
+    {% endif %}
+  {% endif %}
+{% endblock %}

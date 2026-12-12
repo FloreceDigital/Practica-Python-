@@ -4,8 +4,31 @@ El montacarguista toca en la tablet la línea y la presentación, confirma, y **
 Todo se guarda en **PostgreSQL**. El operador de cada línea ve su avance sin moverse, y la
 oficina puede descargar el Excel o verlo en Google Sheets.
 
+## Usuarios y contraseñas
+Cada persona entra con **su usuario y contraseña** y solo ve lo de su puesto:
+
+| Puesto | Puede entrar a |
+|---|---|
+| Montacargas | Solo su pantalla de etiquetas y su checklist |
+| Operador | Solo la pantalla del operador (arranque/cierre de línea, color y lotes, Excel de su línea) |
+| Supervisor | Todo lo anterior, su pantalla, el resumen y el Excel |
+| Administración (`admin`, contraseña en `CONTRASENAS.txt`) | Todo, incluida la Administración |
+
+- Los usuarios se crean en **Administración → Personal → Crear usuario**. La contraseña puede ser un PIN
+  de 4 números o más; se guarda cifrada. Cada quien la puede cambiar en «Mi contraseña».
+- **La sesión dura un turno**: al cambiar de turno la tablet vuelve a pedir usuario y contraseña, así las
+  tarimas nunca quedan a nombre de quien ya se fue. Al hacer su cierre, el montacarguista y el
+  supervisor salen solos.
+- Las tarimas, checklists y correcciones quedan a nombre del usuario que entró.
+- 5 contraseñas equivocadas seguidas bloquean ese usuario 1 minuto.
+
+## Lote
+El lote del día lo abre el **turno 1**: los turnos 2 y 3 siguen con ese mismo lote (aunque el 3 pase de
+medianoche) hasta que arranca el turno 1 del día siguiente (`LOTE_CAMBIA = "turno1"` en `config.py`).
+Si el operador escribe un lote a mano, solo vale ese día de producción.
+
 ## Flujo
-Cada quien entra por `/` («¿Cuál es tu puesto?») y hace su checklist antes de trabajar.
+Cada quien entra con su usuario y hace su checklist antes de trabajar.
 
 1. **Supervisor** (cada turno): checklist de **arranque de turno** → en `/supervisor` asigna a cada
    línea el **producto**, el **operador** y los **auxiliares** (estibadores), y el End line operator

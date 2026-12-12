@@ -199,3 +199,21 @@ CREATE TABLE IF NOT EXISTS checklist_respuestas (
     nota          TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS checklist_respuestas_idx ON checklist_respuestas (checklist_id);
+
+-- ---------------------------------------------------------------------------
+-- Versión 8: lote por día de producción y usuarios con contraseña
+-- ---------------------------------------------------------------------------
+-- Día de producción en que el operador escribió un lote manual (solo vale ese día)
+ALTER TABLE lineas ADD COLUMN IF NOT EXISTS lote_manual_dia TEXT NOT NULL DEFAULT '';
+
+-- Cada persona entra con su usuario y contraseña (los estibadores no entran a la app).
+-- La contraseña se guarda cifrada (hash), nunca en texto.
+ALTER TABLE personas ADD COLUMN IF NOT EXISTS usuario TEXT;
+ALTER TABLE personas ADD COLUMN IF NOT EXISTS clave_hash TEXT NOT NULL DEFAULT '';
+CREATE UNIQUE INDEX IF NOT EXISTS personas_usuario_idx ON personas (lower(usuario)) WHERE usuario IS NOT NULL;
+
+-- Ajustes internos de la app (ej. la llave que firma las sesiones)
+CREATE TABLE IF NOT EXISTS ajustes (
+    clave  TEXT PRIMARY KEY,
+    valor  TEXT NOT NULL
+);
