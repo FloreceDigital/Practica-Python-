@@ -389,3 +389,14 @@ a.btn-grande { text-decoration: none; text-align: center; margin-top: 16px; }
   box-shadow: 0 0 0 4px rgba(47, 191, 108, 0.18); }
 .tab-mc-item.inactivo .punto { background: var(--amarillo); box-shadow: 0 0 0 4px rgba(242, 184, 75, 0.18); }
 .flor-entrar { display: block; width: 96px; height: 96px; margin: 8px auto 0; padding: 14px; border-radius: 24px; background: var(--marca); }
+
+/* --- Color del laboratorio --- */
+.etq-auto { display: inline-block; width: max-content; justify-self: start; font-size: .8rem; font-weight: 700; color: var(--crema); background: var(--marca); border-radius: 99px; padding: 2px 10px; margin-left: 6px; }
+.lab-color { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; background: var(--panel); border: 2px solid var(--marca);
+  border-left-width: 8px; border-radius: var(--radio); padding: 14px 18px; margin: 8px 0 16px; }
+.lab-color .et { display: block; color: var(--tenue); font-size: .9rem; }
+.lab-color .num { display: block; font-size: 2.6rem; font-weight: 800; line-height: 1; color: var(--crema); }
+.lab-detalle { color: var(--tenue); flex: 1; min-width: 220px; }
+.lab-detalle b { color: var(--amarillo); }
+.lab-alerta { border-color: var(--amarillo); }
+.tab-lab.lab-alerta > div { border-color: var(--amarillo); }

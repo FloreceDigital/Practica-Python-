@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block titulo %}Laboratorio{% endblock %}
+{% block barra %}<h1>Laboratorio (Google Sheets)</h1><a class="cambiar" href="/admin">Volver</a>{% endblock %}
+{% block contenido %}
+  {% if error %}<p class="aviso aviso-alerta" role="alert">{{ error }}</p>{% endif %}
+  {% if aviso %}<p class="aviso">{{ aviso }}</p>{% endif %}
+  <p class="nota">La app lee cada 5 minutos la hoja «REPORTE PARA ENVASADO» (color, humedad y silo).
+    Cuando el laboratorio sube un color nuevo, se pone solo en las líneas con «color automático».
+    Instrucciones para crear el enlace: archivo <b>instalacion/laboratorio_apps_script.gs</b>.</p>
+
+  <form class="formulario" method="post" autocomplete="off">
+    <label>URL de la aplicación web (Apps Script)
+      <input name="url" value="{{ conf.url }}" placeholder="https://script.google.com/macros/s/…/exec"></label>
+    <label>Clave (la misma que pusiste en el Apps Script)
+      <input name="clave" value="{{ conf.clave }}" autocapitalize="none" autocomplete="off"></label>
+    <button type="submit">Guardar y probar</button>
+  </form>
+
+  {% if estado %}
+    <h2>Última consulta</h2>
+    {% if estado.error %}<p class="aviso aviso-alerta">No respondió ({{ estado.consultado }}): {{ estado.error }}</p>{% endif %}
+    {% set l = estado.lectura %}
+    {% if l and l.color %}
+      <div class="tabla-envoltura"><table><tbody>
+        <tr><td>Color ICUMSA</td><td><b>{{ l.color }}</b> ({{ l.hora }})</td></tr>
+        <tr><td>% Humedad</td><td>{{ l.humedad or "—" }}</td></tr>
+        <tr><td>Reactores</td><td>{{ l.reactores or "—" }}</td></tr>
+        <tr><td>Nivel del silo</td><td>{{ l.silo or "—" }}{% if l.silo_hora %} ({{ l.silo_hora }}){% endif %}</td></tr>
+        <tr><td>Producción por hora</td><td>{{ l.produccion or "—" }}{% if l.produccion_hora %} ({{ l.produccion_hora }}){% endif %}</td></tr>
+        <tr><td>Consultado</td><td>{{ estado.consultado }}</td></tr>
+      </tbody></table></div>
+    {% elif not estado.error %}<p class="nota">Todavía no hay lecturas de color en la hoja.</p>{% endif %}
+  {% endif %}
+
+  <h2>Líneas con color automático</h2>
+  <p class="nota">Se cambia en cada línea (Administración → Líneas → editar).</p>
+  <p>{% for ln in lineas %}<span class="chip {{ 'chip-ok' if ln.color_auto else 'chip-sin' }}">{{ ln.nombre }}: {{ "automático" if ln.color_auto else "a mano" }}</span> {% endfor %}</p>
+{% endblock %}

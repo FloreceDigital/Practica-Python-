@@ -17,6 +17,7 @@
       También puedes escribir la IP de una Zebra en la red. Vacío = la tablet abre la etiqueta para imprimirla desde el navegador.
     </p>
     <label class="check"><input type="checkbox" name="activa" {{ "checked" if not linea or linea.activa }}> Activa</label>
+    <label class="check"><input type="checkbox" name="color_auto" {{ "checked" if not linea or linea.color_auto }}> Color automático del laboratorio (Google Sheets)</label>
     {% if linea %}<p class="nota">Cambiar el código no modifica los folios ya impresos; los nuevos usarán el código nuevo.</p>{% endif %}
     <button type="submit">Guardar</button>
   </form>

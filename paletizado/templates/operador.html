@@ -48,10 +48,24 @@
   {% if guardado %}<p class="aviso">Datos guardados. Las siguientes tarimas ya salen con ellos.</p>{% endif %}
   {% if faltan %}<p class="aviso aviso-alerta">El montacargas todavía no puede imprimir. Falta: {{ faltan|join("; ") }}.</p>{% endif %}
 
+  {% if linea.color_auto and lab %}
+    {% set l = lab.lectura %}
+    <div class="lab-color {{ 'lab-alerta' if lab.error or lab.viejo or not (l and l.color) }}">
+      {% if l and l.color %}
+        <div><span class="et">Color del laboratorio</span><span class="num">{{ l.color }}</span></div>
+        <div class="lab-detalle">Lectura de las {{ l.hora }}{% if l.humedad %} · Humedad {{ l.humedad }}{% endif %}{% if l.silo %} · Silo {{ l.silo }}{% endif %}<br>
+          Se pone solo en la línea cada vez que el laboratorio sube una lectura nueva.
+          {% if lab.viejo %}<b>Ojo: el laboratorio no ha subido color nuevo en {{ lab.minutos_sin_cambio }} min.</b>{% endif %}
+          {% if lab.error %}<b>No se pudo leer la hoja ({{ lab.consultado }}); se queda el último color.</b>{% endif %}</div>
+      {% else %}
+        <div class="lab-detalle"><b>Todavía no llega el color del laboratorio.</b> {% if lab.error %}La hoja no respondió: {{ lab.error }}{% endif %} Mientras, escríbelo a mano.</div>
+      {% endif %}
+    </div>
+  {% endif %}
   {% set unidad = activa.unidad if activa else "" %}
   <form class="formulario corrida" method="post">
     <div class="fila-campos">
-      <label>Color
+      <label>Color{% if linea.color_auto and lab %} <span class="etq-auto">{{ "automático del laboratorio" if linea.color_origen == "lab" else "escrito a mano" }}</span>{% endif %}
         <input name="color" value="{{ linea.color_actual }}" inputmode="numeric" placeholder="ej. 985" required></label>
       <label>Lot Packaging Material / Bag film
         <input name="lote_film" value="{{ linea.lote_film }}" list="lotes-film" inputmode="numeric"></label>

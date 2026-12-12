@@ -217,3 +217,11 @@ CREATE TABLE IF NOT EXISTS ajustes (
     clave  TEXT PRIMARY KEY,
     valor  TEXT NOT NULL
 );
+
+-- ---------------------------------------------------------------------------
+-- Versión 9: color automático desde la hoja del laboratorio (Google Sheets)
+-- ---------------------------------------------------------------------------
+-- Si está activo, el color de la línea lo pone la última lectura del laboratorio.
+ALTER TABLE lineas ADD COLUMN IF NOT EXISTS color_auto BOOLEAN NOT NULL DEFAULT TRUE;
+-- De dónde salió el color actual: '' = lo escribió el operador, 'lab' = laboratorio
+ALTER TABLE lineas ADD COLUMN IF NOT EXISTS color_origen TEXT NOT NULL DEFAULT '';

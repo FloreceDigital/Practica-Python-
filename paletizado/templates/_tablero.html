@@ -6,6 +6,19 @@
   <div><span class="num">{{ "{:,.0f}".format(tablero.libras) }}</span><span class="et">Libras</span></div>
 </div>
 
+{% if lab %}
+  {% set l = lab.lectura %}
+  <h2>Laboratorio y refinería</h2>
+  <div class="tab-resumen tab-lab {{ 'lab-alerta' if lab.error or lab.viejo }}">
+    <div><span class="num">{{ l.color if l and l.color else "—" }}</span><span class="et">Color ICUMSA{% if l and l.hora %} · {{ l.hora }}{% endif %}</span></div>
+    <div><span class="num">{{ l.humedad if l and l.humedad else "—" }}</span><span class="et">% Humedad</span></div>
+    <div><span class="num">{{ l.silo if l and l.silo else "—" }}</span><span class="et">Nivel del silo{% if l and l.silo_hora %} · {{ l.silo_hora }}{% endif %}</span></div>
+    <div><span class="num">{{ l.produccion if l and l.produccion else "—" }}</span><span class="et">Producción por hora{% if l and l.produccion_hora %} · {{ l.produccion_hora }}{% endif %}</span></div>
+  </div>
+  {% if lab.error %}<p class="nota">No se pudo leer la hoja del laboratorio ({{ lab.consultado }}): {{ lab.error }}</p>
+  {% elif lab.viejo %}<p class="nota">El laboratorio no ha subido una lectura nueva en {{ lab.minutos_sin_cambio }} minutos.</p>{% endif %}
+{% endif %}
+
 <h2>Líneas</h2>
 <div class="tab-lineas">
   {% for l in tablero.lineas %}

@@ -165,12 +165,15 @@ def guardar_corrida(codigo, datos):
     material). El producto, el operador y los auxiliares los asigna el supervisor."""
     with db.conectar() as con:
         con.execute(
-            """UPDATE lineas SET lote_actual = %s, lote_manual_dia = %s, color_actual = %s,
+            """UPDATE lineas SET lote_actual = %s, lote_manual_dia = %s,
+                   color_origen = CASE WHEN color_actual = %s THEN color_origen ELSE '' END,
+                   color_actual = %s,
                    lote_film = %s, lote_bale = %s, lote_caja = %s
                WHERE codigo = %s""",
             (
                 datos.get("lote_manual", "").strip().upper(),
                 dia_produccion(datetime.now()).isoformat(),
+                datos.get("color", "").strip(),
                 datos.get("color", "").strip(),
                 datos.get("lote_film", "").strip(),
                 datos.get("lote_bale", "").strip(),
@@ -286,17 +289,18 @@ def guardar_linea(datos, linea_id=None):
         datos["nombre"].strip(),
         datos.get("impresora_ip", "").strip() or None,
         bool(datos.get("activa")),
+        bool(datos.get("color_auto")),
     )
     with db.conectar() as con:
         if linea_id:
             con.execute(
-                "UPDATE lineas SET codigo=%s, nombre=%s, impresora_ip=%s, activa=%s WHERE id=%s",
+                "UPDATE lineas SET codigo=%s, nombre=%s, impresora_ip=%s, activa=%s, color_auto=%s WHERE id=%s",
                 valores + (linea_id,),
             )
             return linea_id
         return con.execute(
-            "INSERT INTO lineas (codigo, nombre, impresora_ip, activa) "
-            "VALUES (%s, %s, %s, %s) RETURNING id",
+            "INSERT INTO lineas (codigo, nombre, impresora_ip, activa, color_auto) "
+            "VALUES (%s, %s, %s, %s, %s) RETURNING id",
             valores,
         ).fetchone()["id"]
 

@@ -30,6 +30,7 @@ import auth
 import checklists
 import config
 import etiquetas
+import laboratorio
 import registro
 import sheets
 
@@ -188,13 +189,15 @@ def inicio():
     if g.usuario["rol"] in ("montacargas", "operador"):
         return redirect(inicio_de(g.usuario["rol"]))
     tablero = registro.tablero_turno()
-    return render_template("inicio.html", turno=tablero["turno"], tablero=tablero)
+    lab = laboratorio.estado() if laboratorio.activo() else None
+    return render_template("inicio.html", turno=tablero["turno"], tablero=tablero, lab=lab)
 
 
 @app.route("/api/tablero")
 def api_tablero():
     """El tablero del supervisor en la pantalla de inicio (se actualiza solo)."""
-    return render_template("_tablero.html", tablero=registro.tablero_turno())
+    return render_template("_tablero.html", tablero=registro.tablero_turno(),
+                           lab=laboratorio.estado() if laboratorio.activo() else None)
 
 
 PUESTOS = {"montacargas": "Montacargas", "operador": "Operador de línea"}
@@ -352,6 +355,7 @@ def operador(codigo):
         estado=estado,
         activa=activa,
         faltan=registro.faltantes_corrida(linea, activa),
+        lab=laboratorio.estado() if laboratorio.activo() else None,
         lote_auto=registro.lote_automatico(datetime.now()),
         lote_manual=registro.lote_manual_vigente(linea),
         lote=registro.lote_de_linea(linea),
@@ -731,8 +735,34 @@ def admin_checklist_activo(punto_id):
     return redirect(url_for("admin_checklists"))
 
 
+@app.route("/admin/laboratorio", methods=["GET", "POST"])
+def admin_laboratorio():
+    """Enlace con la hoja del laboratorio (color, humedad, silo) en Google Sheets."""
+    error = aviso = ""
+    if request.method == "POST":
+        try:
+            laboratorio.guardar_configuracion(request.form.get("url"), request.form.get("clave"))
+            aviso = "Guardado."
+        except ValueError as e:
+            error = str(e)
+        if not error and laboratorio.activo():
+            estado = laboratorio.actualizar()
+            if estado["error"]:
+                error = f"Se guardó, pero la hoja no respondió: {estado['error']}"
+            else:
+                aviso = "Guardado. La hoja respondió bien y el color ya se puso en las líneas automáticas."
+    return render_template(
+        "admin_laboratorio.html",
+        conf=laboratorio.configuracion(),
+        estado=laboratorio.estado() if laboratorio.activo() else None,
+        lineas=registro.lineas(False),
+        error=error, aviso=aviso,
+    )
+
+
 
 if __name__ == "__main__":
     sheets.iniciar_reintentos()
+    laboratorio.iniciar()
     # host="0.0.0.0" permite que las tabletas se conecten por la red de la planta.
     app.run(host="0.0.0.0", port=5000, debug=False, threaded=True)

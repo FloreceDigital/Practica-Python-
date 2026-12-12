@@ -1,0 +1,185 @@
+"""
+Color del azúcar desde la hoja del laboratorio (Google Sheets «REPORTE PARA ENVASADO»).
+
+La hoja la lee un Apps Script de la cuenta de Trabajo (instalacion/laboratorio_apps_script.gs)
+y la entrega en un enlace con clave. Aquí se consulta ese enlace cada 5 minutos y, cuando
+el laboratorio sube un color nuevo, se pone solo en las líneas que tienen «color automático».
+
+Si no hay internet o la hoja no responde, la app sigue igual con el último color.
+La dirección y la clave se guardan en Administración → Laboratorio (tabla `ajustes`).
+"""
+
+import json
+import re
+import threading
+import time
+import urllib.parse
+import urllib.request
+from datetime import datetime
+
+import db
+
+CADA_SEGUNDOS = 300          # cada cuánto se consulta la hoja
+VIEJO_MINUTOS = 120          # si no hay lectura nueva en este tiempo, se avisa
+
+_estado = {
+    "datos": None,           # lo último que respondió la hoja
+    "consultado": None,      # cuándo se consultó por última vez (datetime)
+    "error": "",             # último error ('' si salió bien)
+    "lectura": None,         # (hora, color) de la última lectura del laboratorio
+    "lectura_desde": None,   # desde cuándo vemos esa misma lectura (datetime)
+}
+_candado = threading.Lock()
+_hilo = None
+
+
+# --- Configuración --------------------------------------------------------------
+
+def configuracion():
+    with db.conectar() as con:
+        filas = con.execute(
+            "SELECT clave, valor FROM ajustes WHERE clave IN ('lab_url', 'lab_clave')"
+        ).fetchall()
+    datos = {f["clave"]: f["valor"] for f in filas}
+    return {"url": datos.get("lab_url", ""), "clave": datos.get("lab_clave", "")}
+
+
+def guardar_configuracion(url, clave):
+    url, clave = (url or "").strip(), (clave or "").strip()
+    if url and not url.startswith("https://script.google.com/"):
+        raise ValueError("La dirección debe ser la «URL de la aplicación web» del Apps Script "
+                         "(empieza con https://script.google.com/)")
+    with db.conectar() as con:
+        for nombre, valor in (("lab_url", url), ("lab_clave", clave)):
+            con.execute(
+                """INSERT INTO ajustes (clave, valor) VALUES (%s, %s)
+                   ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor""",
+                (nombre, valor),
+            )
+
+
+def activo():
+    try:
+        return bool(configuracion()["url"])
+    except Exception:
+        return False
+
+
+# --- Lectura de la hoja ---------------------------------------------------------
+
+def _pedir(url, clave):
+    """Consulta el Apps Script. Regresa el diccionario que manda o lanza un error."""
+    separador = "&" if "?" in url else "?"
+    direccion = url + separador + urllib.parse.urlencode({"clave": clave})
+    with urllib.request.urlopen(direccion, timeout=20) as respuesta:
+        datos = json.loads(respuesta.read().decode("utf-8"))
+    if not datos.get("ok"):
+        raise ValueError(datos.get("error") or "La hoja no respondió bien")
+    return datos
+
+
+def _numero(texto):
+    texto = re.sub(r"[^0-9.]", "", str(texto or ""))
+    try:
+        return float(texto) if texto else None
+    except ValueError:
+        return None
+
+
+def ultima_lectura(datos):
+    """La última lectura del laboratorio con color, y lo último de la refinería."""
+    if not datos:
+        return None
+    lab = [f for f in datos.get("laboratorio", []) if _numero(f.get("color"))]
+    refineria = [f for f in datos.get("refineria", []) if ":" in str(f.get("hora", ""))]
+    ultimo = lab[-1] if lab else None
+    produccion = [f for f in refineria if (_numero(f.get("produccion")) or 0) > 0]
+    silo = [f for f in refineria if str(f.get("silo", "")).strip()]
+    def hora(texto):  # "1:00:00 AM" -> "1:00 AM"
+        return re.sub(r"(\d+:\d\d):\d\d", r"\1", str(texto or ""))
+    return {
+        "color": str(int(_numero(ultimo["color"]))) if ultimo else "",
+        "hora": hora(ultimo["hora"]) if ultimo else "",
+        "humedad": ultimo["humedad"] if ultimo else "",
+        "reactores": ultimo["reactores"] if ultimo else "",
+        "salida": ultimo["salida"] if ultimo else "",
+        "produccion": produccion[-1]["produccion"] if produccion else "",
+        "produccion_hora": hora(produccion[-1]["hora"]) if produccion else "",
+        "silo": silo[-1]["silo"] if silo else "",
+        "silo_hora": hora(silo[-1]["hora"]) if silo else "",
+        "lecturas": len(lab),
+    }
+
+
+def aplicar_color(color, solo_vacias=False):
+    """Pone el color del laboratorio en las líneas con color automático.
+    Con una lectura nueva se pone en todas; si no, solo donde no hay color. Así, si el
+    operador lo cambia a mano, se respeta hasta que el laboratorio suba otra lectura."""
+    if not color:
+        return 0
+    filtro = "AND color_actual = ''" if solo_vacias else "AND color_actual <> %(c)s"
+    with db.conectar() as con:
+        return con.execute(
+            f"""UPDATE lineas SET color_actual = %(c)s, color_origen = 'lab'
+                WHERE activa AND color_auto {filtro}""",
+            {"c": color},
+        ).rowcount
+
+
+def actualizar():
+    """Consulta la hoja una vez y aplica el color. Regresa el estado."""
+    conf = configuracion()
+    if not conf["url"]:
+        return estado()
+    ahora = datetime.now()
+    try:
+        datos = _pedir(conf["url"], conf["clave"])
+        lectura = ultima_lectura(datos)
+        clave_lectura = (lectura["hora"], lectura["color"]) if lectura else None
+        with _candado:
+            _estado.update(datos=datos, consultado=ahora, error="")
+            nueva = clave_lectura != _estado["lectura"]
+            if nueva:
+                _estado.update(lectura=clave_lectura, lectura_desde=ahora)
+        if lectura and lectura["color"]:
+            aplicar_color(lectura["color"], solo_vacias=not nueva)
+    except Exception as error:  # sin internet, clave mala, hoja movida…
+        with _candado:
+            _estado.update(consultado=ahora, error=str(error)[:300])
+    return estado()
+
+
+def estado():
+    """Lo que se muestra en pantalla: última lectura y si está al día."""
+    with _candado:
+        datos, consultado, error = _estado["datos"], _estado["consultado"], _estado["error"]
+        desde = _estado["lectura_desde"]
+    lectura = ultima_lectura(datos)
+    minutos_sin_cambio = int((datetime.now() - desde).total_seconds() // 60) if desde else None
+    return {
+        "activo": True,
+        "lectura": lectura,
+        "consultado": consultado.strftime("%H:%M") if consultado else "",
+        "error": error,
+        "viejo": minutos_sin_cambio is not None and minutos_sin_cambio >= VIEJO_MINUTOS,
+        "minutos_sin_cambio": minutos_sin_cambio,
+    }
+
+
+def iniciar(cada_segundos=CADA_SEGUNDOS):
+    """Hilo que consulta la hoja cada 5 minutos (si hay dirección configurada)."""
+    global _hilo
+    if _hilo is not None:
+        return
+
+    def ciclo():
+        while True:
+            try:
+                if activo():
+                    actualizar()
+            except Exception:
+                pass
+            time.sleep(cada_segundos)
+
+    _hilo = threading.Thread(target=ciclo, daemon=True, name="laboratorio")
+    _hilo.start()
