@@ -161,6 +161,8 @@ def datos_iniciales(con):
         )
         print("Se dio de alta la presentación Tote 2000 lb Cane Star (asignada a L1).")
 
+    catalogo_real(con)
+
     # Checklists de ejemplo (solo si no hay ninguno). Se cambian en /admin/checklists.
     if con.execute("SELECT count(*) AS n FROM checklist_puntos").fetchone()["n"] == 0:
         for rol, tipo, puntos in PUNTOS_EJEMPLO:
@@ -266,6 +268,79 @@ def importar_csv(con, ruta):
             )
             importadas += 1
     print(f"Tarimas importadas del CSV: {importadas}")
+
+
+# Catálogo real de la planta (Control de Producción Diaria), con las líneas donde
+# corre cada producto. Si el producto ya existe no se modifica.
+# (clave, nombre, descripción, SAP, lb por bolsa, bolsas por fardo/caja/bin,
+#  fardos/cajas/bolsas por tarima, unidad, líneas)
+CATALOGO = [
+    # Línea 1: super sacks de 2000 lb, 1 ton y 1.5 ton. Línea 6: recuperado en super sack.
+    ("25000907", "Tote 2000 lb Cane Star", "CANE STAR GRANULATED CANE SUGAR 2000 LB", "25000907", 2000, 1, 1, "tote", ("L1", "L6")),
+    ("25000319", "Tote 2000 lb Zulka Evaporated", "ZULKA EVAPORATED CANE SUGAR 2000 LBS", "25000319", 2000, 1, 1, "tote", ("L1", "L6")),
+    ("25000905", "1 ton (2204 lb) Cane Star", "CANE STAR GRANULATED CANE SUGAR 2204 LBS", "25000905", 2204, 1, 1, "tote", ("L1",)),
+    ("25000316", "1 ton (2204 lb) Zulka Evaporated", "ZULKA EVAPORATED CANE SUGAR 2204 LBS", "25000316", 2204, 1, 1, "tote", ("L1", "L6")),
+    ("25000330", "1 ton (2204 lb) Zulka Bakers", "ZULKA BAKERS 2204 LB", "25000330", 2204, 1, 1, "tote", ("L1",)),
+    ("25000318", "1.5 ton (3307 lb) Zulka Evaporated", "ZULKA EVAPORATED CANE SUGAR 3307 LBS", "25000318", 3307, 1, 1, "tote", ("L1", "L6")),
+    ("25000904", "1.5 ton (3307 lb) Cane Star", "CANE STAR GRANULATED CANE SUGAR 3307 LBS", "25000904", 3307, 1, 1, "tote", ("L1",)),
+    # Líneas 2 y 3: 10, 8, 6 y 4 lb
+    ("4-10LB", "4/10 lb (44 cajas)", "ZULKA PURE CANE SUGAR 4/10 LBS", "25000308", 10, 4, 44, "caja", ("L2", "L3")),
+    ("4-10LB-55", "4/10 lb (55 cajas)", "ZULKA PURE CANE SUGAR 4/10 LBS", "25000308", 10, 4, 55, "caja", ("L2", "L3")),
+    ("5-8LB", "5/8 lb (54 fardos)", "ZULKA PURE CANE SUGAR 5/8 LBS", "25000313", 8, 5, 54, "fardo", ("L2", "L3")),
+    ("5-8LB-60", "5/8 lb (60 fardos)", "ZULKA PURE CANE SUGAR 5/8 LBS", "25000313", 8, 5, 60, "fardo", ("L2", "L3")),
+    ("25000325", "80/8 lb", "ZULKA PURE CANE SUGAR 80/8 LBS", "25000325", 8, 80, 1, "bin", ("L2", "L3")),
+    ("25000310", "5/6 lb", "ZULKA PURE CANE SUGAR 5/6 LBS", "25000310", 6, 5, 54, "caja", ("L2", "L3")),
+    # 4 lb: Líneas 2, 3 y 4 (fardo sin charola y caja con charola); bins solo en la 4
+    ("25000307", "10/4 lb", "ZULKA PURE CANE SUGAR 10/4 LBS", "25000307", 4, 10, 56, "fardo", ("L2", "L3", "L4")),
+    ("25000309", "6/4 lb charola (88 cajas)", "ZULKA PURE CANE SUGAR 6/4 LBS", "25000309", 4, 6, 88, "caja", ("L2", "L3", "L4")),
+    ("25000309-77", "6/4 lb charola (77 cajas)", "ZULKA PURE CANE SUGAR 6/4 LBS", "25000309", 4, 6, 77, "caja", ("L2", "L3", "L4")),
+    ("25000311", "154/4 lb", "ZULKA PURE CANE SUGAR 154/4 LBS", "25000311", 4, 154, 1, "bin", ("L4",)),
+    ("25000312", "350/4 lb", "ZULKA PURE CANE SUGAR 350/4 LBS BIN", "25000312", 4, 350, 1, "bin", ("L4",)),
+    # Línea 5: 50 lb y 25 lb (bolsa suelta en la tarima)
+    ("25000902", "50 lb Cane Star", "CANE STAR GRANULATED CANE SUGAR 50 LBS", "25000902", 50, 1, 50, "bolsa", ("L5",)),
+    ("25000331", "50 lb Zulka Evaporated", "ZULKA EVAPORATED CANE SUGAR 50 LB", "25000331", 50, 1, 50, "bolsa", ("L5",)),
+    ("25000915", "50 lb Pure Cane", "PURE CANE GRANULATED 50 LB", "25000915", 50, 1, 50, "bolsa", ("L5",)),
+    ("25000305", "25 lb Zulka", "ZULKA PURE CANE SUGAR 25 LBS", "25000305", 25, 1, 91, "bolsa", ("L5",)),
+    ("25000910", "25 lb Cane Star", "CANE STAR GRANULATED 25 LBS", "25000910", 25, 1, 91, "bolsa", ("L5",)),
+    ("25000914", "25 lb Pure Cane", "PURE CANE GRANULATED 25 LB", "25000914", 25, 1, 91, "bolsa", ("L5",)),
+]
+
+
+def catalogo_real(con):
+    """Da de alta los productos reales. Las líneas de cada producto se acomodan
+    solo la primera vez; después se cambian en Administración y aquí no se tocan."""
+    nuevos = 0
+    for clave, nombre, desc, sap, lb, por, tarima, unidad, _lineas in CATALOGO:
+        fila = con.execute(
+            """INSERT INTO presentaciones (clave, nombre, descripcion, codigo_sap,
+                   libras_por_bolsa, bolsas_por_fardo, fardos_por_tarima, unidad)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+               ON CONFLICT (clave) DO NOTHING RETURNING id""",
+            (clave, nombre, desc, sap, lb, por, tarima, unidad),
+        ).fetchone()
+        nuevos += bool(fila)
+    if nuevos:
+        print(f"Se dieron de alta {nuevos} productos del catálogo real.")
+
+    if con.execute("SELECT 1 FROM ajustes WHERE clave = 'catalogo_lineas'").fetchone():
+        return
+    claves = [c[0] for c in CATALOGO]
+    con.execute(
+        """DELETE FROM linea_presentacion lp USING presentaciones p
+           WHERE p.id = lp.presentacion_id AND p.clave = ANY(%s)""",
+        (claves,),
+    )
+    for clave, *_resto, lineas in CATALOGO:
+        con.execute(
+            """INSERT INTO linea_presentacion (linea_id, presentacion_id)
+               SELECT l.id, p.id FROM lineas l, presentaciones p
+               WHERE l.codigo = ANY(%s) AND p.clave = %s
+               ON CONFLICT DO NOTHING""",
+            (list(lineas), clave),
+        )
+    con.execute("INSERT INTO ajustes (clave, valor) VALUES ('catalogo_lineas', '1')")
+    print("Se acomodaron los productos en sus líneas (L1 super sacks, L2-L3 10/8/6/4 lb, "
+          "L4 4 lb y bins, L5 50 y 25 lb, L6 recuperado).")
 
 
 if __name__ == "__main__":
