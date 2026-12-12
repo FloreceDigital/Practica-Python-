@@ -98,7 +98,7 @@ def control_de_acceso():
         not u
         or (u["rol"] != "admin" and u.get("turno") != registro.clave_turno())
         or (u["rol"] == "admin" and time.time() - u.get("desde", 0) > SESION_ADMIN_HORAS * 3600)
-        or not auth.sigue_activa(u["id"])
+        or not auth.sigue_activa(u["id"], u.get("rol"), u.get("nombre"))
     )
     if vencida:
         aviso = "turno" if u else ""
@@ -619,17 +619,21 @@ def admin_persona_acceso(persona_id):
     error = ""
     if request.method == "POST":
         try:
+            if request.form.get("datos") == "1":
+                registro.editar_persona(persona_id, request.form.get("nombre", ""), request.form.get("rol", ""))
+                return redirect(url_for("admin_persona_acceso", persona_id=persona_id, aviso="Datos guardados"))
             if request.form.get("quitar") == "1":
                 auth.quitar_acceso(persona_id)
                 return redirect(url_for("admin_personas", mensaje=f"{persona['nombre']} ya no puede entrar"))
             auth.guardar_acceso(persona_id, request.form.get("usuario", ""), request.form.get("clave", ""))
             return redirect(url_for("admin_personas", mensaje=f"Acceso de {persona['nombre']} guardado"))
-        except auth.ErrorUsuario as e:
+        except (auth.ErrorUsuario, ValueError) as e:
             error = str(e)
     sugerido = persona["usuario"] or "".join(
         c for c in (persona["nombre"].split()[0] + (persona["nombre"].split()[-1][:1] if len(persona["nombre"].split()) > 1 else "")).lower()
         if c.isalnum())
     return render_template("admin_acceso.html", persona=persona, sugerido=sugerido, error=error,
+                           aviso=request.args.get("aviso", ""),
                            roles=registro.ROLES, minimo=auth.CLAVE_MINIMA)
 
 

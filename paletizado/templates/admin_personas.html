@@ -21,6 +21,7 @@
           <td>{{ p.nombre }}</td><td>{{ "Activo" if p.activa else "Inactivo" }}</td>
           <td>{% if p.rol != "estibador" %}{% if p.clave_hash %}Usuario: <b>{{ p.usuario }}</b>{% else %}<span class="nota">Sin usuario</span>{% endif %}
             · <a href="/admin/personas/{{ p.id }}/acceso">{{ "Cambiar" if p.clave_hash else "Crear usuario" }}</a>{% endif %}</td>
+          <td><a href="/admin/personas/{{ p.id }}/acceso">Editar</a></td>
           <td><form method="post" action="/admin/personas/{{ p.id }}/activa">
             <input type="hidden" name="activa" value="{{ '0' if p.activa else '1' }}">
             <button class="enlace" type="submit">{{ "Desactivar" if p.activa else "Activar" }}</button>

@@ -107,15 +107,18 @@ def entrar(usuario, clave):
     return {"id": p["id"], "nombre": p["nombre"], "rol": p["rol"]}
 
 
-def sigue_activa(persona_id):
-    """La persona puede seguir dentro (no la desactivaron ni le quitaron la contraseña)."""
+def sigue_activa(persona_id, rol=None, nombre=None):
+    """La persona puede seguir dentro: no la desactivaron, no le quitaron la
+    contraseña y no le cambiaron el nombre ni el puesto."""
     if persona_id == 0:
         return True
     with db.conectar() as con:
         fila = con.execute(
-            "SELECT 1 FROM personas WHERE id = %s AND activa AND clave_hash <> ''", (persona_id,)
+            "SELECT rol, nombre FROM personas WHERE id = %s AND activa AND clave_hash <> ''", (persona_id,)
         ).fetchone()
-    return fila is not None
+    if fila is None:
+        return False
+    return (rol is None or fila["rol"] == rol) and (nombre is None or fila["nombre"] == nombre)
 
 
 def guardar_acceso(persona_id, usuario, clave):

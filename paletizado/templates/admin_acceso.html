@@ -1,9 +1,22 @@
 {% extends "base.html" %}
-{% block titulo %}Acceso de {{ persona.nombre }}{% endblock %}
-{% block barra %}<h1>Usuario y contraseña</h1><a class="cambiar" href="/admin/personas">Volver</a>{% endblock %}
+{% block titulo %}{{ persona.nombre }}{% endblock %}
+{% block barra %}<h1>Editar persona</h1><a class="cambiar" href="/admin/personas">Volver</a>{% endblock %}
 {% block contenido %}
-  <p><b>{{ persona.nombre }}</b> · {{ roles[persona.rol] }}</p>
   {% if error %}<p class="aviso aviso-alerta" role="alert">{{ error }}</p>{% endif %}
+  {% if aviso %}<p class="aviso">{{ aviso }}</p>{% endif %}
+  <h2>Nombre y puesto</h2>
+  <form class="formulario" method="post" autocomplete="off">
+    <input type="hidden" name="datos" value="1">
+    <label>Nombre
+      <input name="nombre" value="{{ persona.nombre }}" required></label>
+    <label>Puesto
+      <select name="rol" required>
+        {% for clave, nombre in roles.items() %}<option value="{{ clave }}" {{ "selected" if clave == persona.rol }}>{{ nombre }}</option>{% endfor %}
+      </select></label>
+    <p class="nota">Las tarimas que ya se registraron conservan el nombre anterior.</p>
+    <button type="submit">Guardar nombre y puesto</button>
+  </form>
+  <h2>Usuario y contraseña</h2>
   {% if persona.rol == "estibador" %}
     <p class="nota">Los estibadores no entran a la app: no necesitan usuario.</p>
   {% else %}

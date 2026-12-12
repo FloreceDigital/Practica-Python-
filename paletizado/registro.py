@@ -329,6 +329,24 @@ def agregar_persona(nombre, rol):
         )
 
 
+def editar_persona(persona_id, nombre, rol):
+    """Cambia nombre y puesto. Las tarimas ya registradas conservan el nombre
+    con el que se guardaron. Un estibador no entra a la app: pierde su usuario."""
+    nombre = " ".join(nombre.split())
+    if not nombre or rol not in ROLES:
+        raise ValueError("Nombre o puesto no válido")
+    with db.conectar() as con:
+        repetida = con.execute(
+            "SELECT 1 FROM personas WHERE lower(nombre) = lower(%s) AND rol = %s AND id <> %s",
+            (nombre, rol, persona_id),
+        ).fetchone()
+        if repetida:
+            raise ValueError(f"Ya existe {nombre} como {ROLES[rol]}")
+        con.execute("UPDATE personas SET nombre = %s, rol = %s WHERE id = %s", (nombre, rol, persona_id))
+        if rol == "estibador":
+            con.execute("UPDATE personas SET usuario = NULL, clave_hash = '' WHERE id = %s", (persona_id,))
+
+
 def cambiar_persona_activa(persona_id, activa):
     with db.conectar() as con:
         con.execute("UPDATE personas SET activa = %s WHERE id = %s", (activa, persona_id))
