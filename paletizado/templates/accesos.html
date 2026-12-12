@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block titulo %}Entradas a la app{% endblock %}
+{% block barra %}
+  <h1>Entradas a la app</h1>
+  <a class="cambiar" href="{{ volver }}">Volver</a>
+{% endblock %}
+{% block contenido %}
+  <p class="nota">Quién entró, a qué hora y desde qué equipo. La sesión se cierra sola al cambiar el turno
+    o tras unos minutos sin usar la app.</p>
+  <form class="filtros" method="get">
+    <label>Desde <input type="date" name="desde" value="{{ desde }}"></label>
+    <label>Hasta <input type="date" name="hasta" value="{{ hasta }}"></label>
+    <label>Nombre o usuario <input type="search" name="q" value="{{ q }}" placeholder="Todos"></label>
+    <button type="submit">Ver</button>
+  </form>
+
+  {% if filas %}
+    <p class="nota">{{ filas|length }} registro{{ "s" if filas|length != 1 }}{% if filas|length >= 1000 %} (se muestran los 1,000 más nuevos){% endif %}.</p>
+    <div class="tabla-envoltura">
+    <table>
+      <thead><tr><th>Fecha y hora</th><th>Persona</th><th>Usuario</th><th>Puesto</th><th>Qué pasó</th><th>Equipo</th></tr></thead>
+      <tbody>
+        {% for f in filas %}
+          <tr>
+            <td>{{ f.fecha.strftime("%d/%m/%Y") }} {{ f.fecha.strftime("%H:%M:%S")|hora12 }}</td>
+            <td>{{ f.nombre or "—" }}</td>
+            <td>{{ f.usuario }}</td>
+            <td>{{ f.rol|capitalize if f.rol else "—" }}</td>
+            <td>
+              <span class="chip {{ {'entrada': 'chip-ok', 'salida': 'chip-sin', 'vencida': 'chip-sin', 'fallido': 'chip-cerrada'}[f.evento] }}">{{ eventos.get(f.evento, f.evento) }}</span>
+              {% if f.detalle %}<div class="nota">{{ f.detalle }}</div>{% endif %}
+            </td>
+            <td>{{ f.equipo }}<div class="nota">{{ f.ip }}</div></td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  {% else %}
+    <p class="aviso">No hay entradas en esas fechas.</p>
+  {% endif %}
+{% endblock %}

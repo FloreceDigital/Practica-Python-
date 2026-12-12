@@ -7,7 +7,7 @@ Cada persona entra con su usuario y contraseña y solo ve lo de su puesto:
 - supervisor:  todo lo anterior, más su pantalla, el resumen y el Excel.
 - admin:       todo, incluida la Administración (usuario y contraseña de CONTRASENAS.txt).
 
-La sesión dura un turno: al cambiar de turno se vuelve a pedir la contraseña, así
+La sesión dura un turno y se cierra sola tras unos minutos sin usar la app; así
 la tablet compartida nunca registra tarimas a nombre de quien ya se fue.
 """
 
@@ -173,3 +173,62 @@ def cambiar_mi_clave(persona_id, actual, nueva):
 
 def clave_turno():
     return registro.clave_turno()
+
+
+# --- Bitácora de entradas ------------------------------------------------------
+
+EVENTOS = {
+    "entrada": "Entró",
+    "salida": "Salió",
+    "vencida": "Sesión cerrada",
+    "fallido": "Contraseña incorrecta",
+}
+
+
+def equipo_de(agente):
+    """Nombre corto del equipo a partir del navegador ('iPad', 'Android', 'Windows'…)."""
+    a = (agente or "").lower()
+    for clave, nombre in (("ipad", "iPad"), ("iphone", "iPhone"), ("android", "Android"),
+                          ("windows", "Windows"), ("macintosh", "Mac"), ("linux", "Linux")):
+        if clave in a:
+            # Safari del iPad se presenta como Mac con pantalla táctil; no se puede distinguir
+            return nombre
+    return "Otro"
+
+
+def registrar_acceso(evento, persona=None, usuario="", detalle="", ip="", agente=""):
+    """Anota en la bitácora. Nunca detiene la app si falla."""
+    persona = persona or {}
+    try:
+        with db.conectar() as con:
+            con.execute(
+                """INSERT INTO accesos (evento, persona_id, usuario, nombre, rol, detalle, ip, equipo)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
+                (evento, persona.get("id"), (usuario or "")[:40], persona.get("nombre", ""),
+                 persona.get("rol", ""), detalle[:200], (ip or "")[:45], equipo_de(agente)),
+            )
+    except Exception:
+        pass
+
+
+def accesos(desde, hasta, texto=""):
+    """Entradas entre dos fechas (incluidas), las más nuevas primero."""
+    filtro, params = "", {"desde": desde, "hasta": hasta}
+    if texto:
+        filtro = "AND (nombre ILIKE %(t)s OR usuario ILIKE %(t)s)"
+        params["t"] = f"%{texto}%"
+    with db.conectar() as con:
+        return con.execute(
+            f"""SELECT fecha, evento, usuario, nombre, rol, detalle, ip, equipo FROM accesos
+                WHERE fecha::date BETWEEN %(desde)s AND %(hasta)s {filtro}
+                ORDER BY fecha DESC LIMIT 1000""",
+            params,
+        ).fetchall()
+
+
+def usuario_de_persona(usuario):
+    """Para la bitácora: a quién pertenece un usuario que falló la contraseña."""
+    with db.conectar() as con:
+        return con.execute(
+            "SELECT id, nombre, rol FROM personas WHERE lower(usuario) = lower(%s)", (usuario,)
+        ).fetchone()

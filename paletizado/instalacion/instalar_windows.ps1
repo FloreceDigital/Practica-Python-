@@ -218,8 +218,8 @@ Ok "La PC ya no se suspende estando conectada a la corriente"
 # --------------------------------------------------------------------------
 Paso "Acceso directo"
 $Acceso = Join-Path ([Environment]::GetFolderPath("CommonDesktopDirectory")) "Registro de tarimas.url"
-Set-Content -Path $Acceso -Encoding ASCII -Value @("[InternetShortcut]", "URL=http://localhost:$Puerto/menu")
-Ok "En el escritorio quedo el acceso 'Registro de tarimas' (abre el menu)"
+Set-Content -Path $Acceso -Encoding ASCII -Value @("[InternetShortcut]", "URL=http://localhost:$Puerto/")
+Ok "En el escritorio quedo el acceso 'Registro de tarimas' (abre la entrada con usuario y contrasena)"
 
 # --------------------------------------------------------------------------
 Start-Sleep -Seconds 5
@@ -239,10 +239,10 @@ Write-Host "=========================================================" -Foregrou
 Write-Host " Instalacion terminada. $estado"
 Write-Host ""
 foreach ($ip in $Ips) {
-    Write-Host " Menu (con QR):   http://${ip}:$Puerto/menu"
+    Write-Host " ENTRADA (todos): http://${ip}:$Puerto/" -ForegroundColor Yellow
     Write-Host " Montacargas:     http://${ip}:$Puerto/elegir/montacargas"
     Write-Host " Operador:        http://${ip}:$Puerto/elegir/operador"
-    Write-Host " Supervisor:      http://${ip}:$Puerto/"
+    Write-Host " Menu (con QR):   http://${ip}:$Puerto/menu   (supervisor)"
     Write-Host " Administracion:  http://${ip}:$Puerto/admin   (usuario: admin)"
     Write-Host ""
 }

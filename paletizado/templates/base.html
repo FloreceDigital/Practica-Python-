@@ -20,5 +20,21 @@
   </header>
   <main>{% block contenido %}{% endblock %}</main>
   {% block scripts %}{% endblock %}
+  {% if g.get("usuario") %}
+  <script>
+    // Al volver a abrir la app (otra pestaña, tablet que se despierta), revisa si la sesión
+    // sigue abierta; si ya se cerró, pide usuario y contraseña otra vez.
+    (function () {
+      async function revisar() {
+        try {
+          const r = await fetch("/api/sesion", { cache: "no-store" });
+          if (r.status === 401) location.reload();
+        } catch (e) { /* sin red: no hace nada */ }
+      }
+      document.addEventListener("visibilitychange", () => { if (!document.hidden) revisar(); });
+      window.addEventListener("pageshow", (e) => { if (e.persisted) revisar(); });
+    })();
+  </script>
+  {% endif %}
 </body>
 </html>

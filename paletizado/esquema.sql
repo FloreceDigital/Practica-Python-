@@ -225,3 +225,20 @@ CREATE TABLE IF NOT EXISTS ajustes (
 ALTER TABLE lineas ADD COLUMN IF NOT EXISTS color_auto BOOLEAN NOT NULL DEFAULT TRUE;
 -- De dónde salió el color actual: '' = lo escribió el operador, 'lab' = laboratorio
 ALTER TABLE lineas ADD COLUMN IF NOT EXISTS color_origen TEXT NOT NULL DEFAULT '';
+
+-- ---------------------------------------------------------------------------
+-- Versión 10: bitácora de entradas (quién entró, a qué hora y desde qué equipo)
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS accesos (
+    id          BIGSERIAL PRIMARY KEY,
+    fecha       TIMESTAMP NOT NULL DEFAULT now(),
+    evento      TEXT NOT NULL,              -- entrada, salida, fallido, vencida
+    persona_id  INTEGER,                    -- NULL si el usuario no existe; 0 = Administración
+    usuario     TEXT NOT NULL DEFAULT '',
+    nombre      TEXT NOT NULL DEFAULT '',
+    rol         TEXT NOT NULL DEFAULT '',
+    detalle     TEXT NOT NULL DEFAULT '',
+    ip          TEXT NOT NULL DEFAULT '',
+    equipo      TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS accesos_fecha_idx ON accesos (fecha);

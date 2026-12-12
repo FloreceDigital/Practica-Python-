@@ -69,11 +69,12 @@ app.session_interface = _SesionConLlave()
 # --- Usuarios y permisos --------------------------------------------------------
 
 # Pantallas que no piden usuario
-PUBLICAS = {"entrar", "salir", "static", "menu"}
+PUBLICAS = {"entrar", "salir", "static"}
 # Qué puesto necesita cada pantalla (None = cualquiera que haya entrado).
 # Lo que no esté aquí es solo para Administración.
 AREA = {
-    "inicio": None, "mi_clave": None, "api_version_linea": None, "etiqueta": None,
+    "inicio": None, "mi_clave": None, "api_sesion": None,
+    "menu": "supervisor", "accesos": "supervisor", "api_version_linea": None, "etiqueta": None,
     "api_checklist": None,  # se revisa adentro según el checklist
     "montacargas": "montacargas", "api_registrar": "montacargas", "api_reimprimir": "montacargas",
     "operador": "operador", "operador_sin_linea": "operador", "api_corregir": "operador",
@@ -82,6 +83,9 @@ AREA = {
     "descargar_excel": ("operador", "supervisor"),
 }
 SESION_ADMIN_HORAS = 12
+# Minutos sin usar la app (sin tocar nada) para que vuelva a pedir usuario y contraseña.
+# Las consultas automáticas de la pantalla (tablero, conteos) no cuentan como uso.
+INACTIVIDAD_MINUTOS = 20
 
 
 def _area(endpoint):
@@ -109,18 +113,31 @@ def control_de_acceso():
         return None
 
     u = session.get("u")
-    vencida = (
-        not u
-        or (u["rol"] != "admin" and u.get("turno") != registro.clave_turno())
-        or (u["rol"] == "admin" and time.time() - u.get("desde", 0) > SESION_ADMIN_HORAS * 3600)
-        or not auth.sigue_activa(u["id"], u.get("rol"), u.get("nombre"))
-    )
-    if vencida:
-        aviso = "turno" if u else ""
+    ahora = time.time()
+    motivo = ""
+    if not u:
+        motivo = "sin sesión"
+    elif ahora - u.get("visto", u.get("desde", 0)) > INACTIVIDAD_MINUTOS * 60:
+        motivo = f"{INACTIVIDAD_MINUTOS} min sin usar la app"
+    elif u["rol"] != "admin" and u.get("turno") != registro.clave_turno():
+        motivo = "cambió el turno"
+    elif u["rol"] == "admin" and ahora - u.get("desde", 0) > SESION_ADMIN_HORAS * 3600:
+        motivo = f"más de {SESION_ADMIN_HORAS} horas"
+    elif not auth.sigue_activa(u["id"], u.get("rol"), u.get("nombre")):
+        motivo = "cambiaron su usuario"
+    if motivo:
+        if u:
+            auth.registrar_acceso("vencida", u, u.get("usuario", ""), motivo,
+                                  request.remote_addr, request.user_agent.string)
+        aviso = "inactivo" if "sin usar" in motivo else ("turno" if u else "")
         session.clear()
         if request.path.startswith("/api/"):
-            return jsonify(error="Tu sesión terminó (cambió el turno). Vuelve a entrar con tu usuario."), 401
+            return jsonify(error="Tu sesión terminó. Vuelve a entrar con tu usuario."), 401
         return redirect(url_for("entrar", siguiente=request.full_path.rstrip("?"), aviso=aviso or None))
+    # Las consultas automáticas (GET a /api/) no cuentan como uso
+    if not (request.method == "GET" and request.path.startswith("/api/")):
+        u["visto"] = ahora
+        session["u"] = u
     g.usuario = u
 
     area = _area(endpoint)
@@ -137,28 +154,67 @@ def entrar():
     siguiente = request.values.get("siguiente", "")
     error = ""
     if request.method == "POST":
+        escrito = request.form.get("usuario", "").strip()
         try:
-            persona = auth.entrar(request.form.get("usuario", ""), request.form.get("clave", ""))
+            persona = auth.entrar(escrito, request.form.get("clave", ""))
         except auth.ErrorUsuario as e:
             error = str(e)
+            if escrito:
+                try:
+                    dueno = auth.usuario_de_persona(escrito)
+                except Exception:
+                    dueno = None
+                auth.registrar_acceso("fallido", dueno, escrito, error,
+                                      request.remote_addr, request.user_agent.string)
         else:
             session.clear()
-            session["u"] = {**persona, "turno": registro.clave_turno(), "desde": time.time()}
+            ahora = time.time()
+            session["u"] = {**persona, "usuario": escrito.lower(), "turno": registro.clave_turno(),
+                            "desde": ahora, "visto": ahora}
+            auth.registrar_acceso("entrada", persona, escrito.lower(), "",
+                                  request.remote_addr, request.user_agent.string)
             destino = _volver_seguro(siguiente, "")
             # Solo regresa a la pantalla que pidió si su puesto la puede ver
             if destino and destino.split("?")[0] not in ("/", "/entrar", "/salir"):
                 return redirect(destino)
             return redirect(inicio_de(persona["rol"]))
-    aviso = ("Tu sesión terminó (cambió el turno o cambiaron tu usuario). Vuelve a entrar."
-             if request.args.get("aviso") == "turno" else "")
+    aviso = {
+        "turno": "Tu sesión terminó (cambió el turno o cambiaron tu usuario). Vuelve a entrar.",
+        "inactivo": f"Se cerró tu sesión por {INACTIVIDAD_MINUTOS} minutos sin usar la app. Vuelve a entrar.",
+    }.get(request.args.get("aviso"), "")
     return render_template("entrar.html", siguiente=siguiente, error=error, aviso=aviso,
                            usuario=request.form.get("usuario", ""))
 
 
 @app.route("/salir")
 def salir():
+    u = session.get("u")
+    if u:
+        auth.registrar_acceso("salida", u, u.get("usuario", ""), "",
+                              request.remote_addr, request.user_agent.string)
     session.clear()
     return redirect(url_for("entrar"))
+
+
+@app.route("/api/sesion")
+def api_sesion():
+    """Lo consulta cada pantalla al volver a abrirse: si la sesión ya terminó, contesta 401."""
+    return jsonify(ok=True)
+
+
+@app.route("/accesos")
+def accesos():
+    """Bitácora: quién entró, a qué hora y desde qué equipo."""
+    hoy = date.today()
+    try:
+        desde = date.fromisoformat(request.args.get("desde") or str(hoy))
+        hasta = date.fromisoformat(request.args.get("hasta") or str(hoy))
+    except ValueError:
+        desde = hasta = hoy
+    texto = request.args.get("q", "").strip()[:40]
+    filas = auth.accesos(desde, hasta, texto)
+    return render_template("accesos.html", filas=filas, desde=desde, hasta=hasta, q=texto,
+                           eventos=auth.EVENTOS, volver=inicio_de(g.usuario["rol"]))
 
 
 @app.route("/mi-clave", methods=["GET", "POST"])
