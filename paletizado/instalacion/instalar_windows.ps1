@@ -240,9 +240,9 @@ Write-Host " Instalacion terminada. $estado"
 Write-Host ""
 foreach ($ip in $Ips) {
     Write-Host " Menu (con QR):   http://${ip}:$Puerto/menu"
-    Write-Host " Tablet Linea 4:  http://${ip}:$Puerto/linea/L4"
-    Write-Host " Operador:        http://${ip}:$Puerto/operador/L4"
-    Write-Host " Resumen/Excel:   http://${ip}:$Puerto/resumen"
+    Write-Host " Montacargas:     http://${ip}:$Puerto/elegir/montacargas"
+    Write-Host " Operador:        http://${ip}:$Puerto/elegir/operador"
+    Write-Host " Supervisor:      http://${ip}:$Puerto/"
     Write-Host " Administracion:  http://${ip}:$Puerto/admin   (usuario: admin)"
     Write-Host ""
 }
