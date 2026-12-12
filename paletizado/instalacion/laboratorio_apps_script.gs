@@ -55,7 +55,8 @@ function leer_() {
   for (let r = fila + 1; r < valores.length; r++) {
     const v = valores[r];
     const dato = function (c) { return c >= 0 ? String(v[c]).trim() : ''; };
-    if (dato(cColor) !== '') {
+    // Solo la tabla del laboratorio: renglones con hora (ej. 1:00:00 AM). Abajo hay clima, bodega, etc.
+    if (dato(cColor) !== '' && /^\d{1,2}:\d{2}/.test(dato(cHoraLab))) {
       lab.push({ hora: dato(cHoraLab), reactores: dato(cReactores), humedad: dato(cHumedad),
                  color: dato(cColor), salida: dato(cSalida), ambiente: dato(cAmbiente) });
     }

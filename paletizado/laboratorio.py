@@ -89,6 +89,9 @@ def _pedir(url, clave):
     return datos
 
 
+_ES_HORA = re.compile(r"^\d{1,2}:\d{2}")
+
+
 def _numero(texto):
     texto = re.sub(r"[^0-9.]", "", str(texto or ""))
     try:
@@ -101,7 +104,10 @@ def ultima_lectura(datos):
     """La última lectura del laboratorio con color, y lo último de la refinería."""
     if not datos:
         return None
-    lab = [f for f in datos.get("laboratorio", []) if _numero(f.get("color"))]
+    # Solo renglones de la tabla del laboratorio: con hora (ej. "1:00:00 AM") y color numérico.
+    # Debajo de la tabla la hoja trae otras cosas (clima, temperatura de bodega…) que no son color.
+    lab = [f for f in datos.get("laboratorio", [])
+           if _ES_HORA.match(str(f.get("hora", "")).strip()) and _numero(f.get("color"))]
     refineria = [f for f in datos.get("refineria", []) if ":" in str(f.get("hora", ""))]
     ultimo = lab[-1] if lab else None
     produccion = [f for f in refineria if (_numero(f.get("produccion")) or 0) > 0]
@@ -111,9 +117,9 @@ def ultima_lectura(datos):
     return {
         "color": str(int(_numero(ultimo["color"]))) if ultimo else "",
         "hora": hora(ultimo["hora"]) if ultimo else "",
-        "humedad": ultimo["humedad"] if ultimo else "",
-        "reactores": ultimo["reactores"] if ultimo else "",
-        "salida": ultimo["salida"] if ultimo else "",
+        "humedad": ultimo.get("humedad", "") if ultimo else "",
+        "reactores": ultimo.get("reactores", "") if ultimo else "",
+        "salida": ultimo.get("salida", "") if ultimo else "",
         "produccion": produccion[-1]["produccion"] if produccion else "",
         "produccion_hora": hora(produccion[-1]["hora"]) if produccion else "",
         "silo": silo[-1]["silo"] if silo else "",
@@ -122,13 +128,31 @@ def ultima_lectura(datos):
     }
 
 
-def aplicar_color(color, solo_vacias=False):
+def _lectura_guardada():
+    with db.conectar() as con:
+        fila = con.execute("SELECT valor FROM ajustes WHERE clave = 'lab_ultima'").fetchone()
+    if not fila or "|" not in fila["valor"]:
+        return None
+    return tuple(fila["valor"].split("|", 1))
+
+
+def _guardar_lectura(clave_lectura):
+    with db.conectar() as con:
+        con.execute(
+            """INSERT INTO ajustes (clave, valor) VALUES ('lab_ultima', %s)
+               ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor""",
+            ("|".join(clave_lectura),),
+        )
+
+
+def aplicar_color(color, lectura_nueva=False):
     """Pone el color del laboratorio en las líneas con color automático.
-    Con una lectura nueva se pone en todas; si no, solo donde no hay color. Así, si el
-    operador lo cambia a mano, se respeta hasta que el laboratorio suba otra lectura."""
+    Con una lectura nueva se pone en todas. Si no, solo en las que siguen al laboratorio
+    o no tienen color: si el operador lo cambió a mano, se respeta hasta la siguiente lectura."""
     if not color:
         return 0
-    filtro = "AND color_actual = ''" if solo_vacias else "AND color_actual <> %(c)s"
+    filtro = ("AND color_actual <> %(c)s" if lectura_nueva
+              else "AND color_actual <> %(c)s AND (color_actual = '' OR color_origen = 'lab')")
     with db.conectar() as con:
         return con.execute(
             f"""UPDATE lineas SET color_actual = %(c)s, color_origen = 'lab'
@@ -149,11 +173,17 @@ def actualizar():
         clave_lectura = (lectura["hora"], lectura["color"]) if lectura else None
         with _candado:
             _estado.update(datos=datos, consultado=ahora, error="")
-            nueva = clave_lectura != _estado["lectura"]
-            if nueva:
+            anterior = _estado["lectura"]
+        if anterior is None:  # recién arrancó la app: la última lectura quedó guardada
+            anterior = _lectura_guardada()
+        nueva = clave_lectura != anterior
+        with _candado:
+            if clave_lectura != _estado["lectura"]:
                 _estado.update(lectura=clave_lectura, lectura_desde=ahora)
+        if nueva and clave_lectura:
+            _guardar_lectura(clave_lectura)
         if lectura and lectura["color"]:
-            aplicar_color(lectura["color"], solo_vacias=not nueva)
+            aplicar_color(lectura["color"], lectura_nueva=nueva)
     except Exception as error:  # sin internet, clave mala, hoja movida…
         with _candado:
             _estado.update(consultado=ahora, error=str(error)[:300])
