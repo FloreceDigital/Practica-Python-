@@ -49,6 +49,10 @@ def guardar_configuracion(url, clave):
     if url and not url.startswith("https://script.google.com/"):
         raise ValueError("La dirección debe ser la «URL de la aplicación web» del Apps Script "
                          "(empieza con https://script.google.com/)")
+    if url and "/home/projects/" in url:
+        raise ValueError("Esa es la dirección del editor, no la de la aplicación web. En Apps Script "
+                         "usa «Implementar» → «Nueva implementación» → «Aplicación web» y copia la URL "
+                         "que termina en /exec")
     with db.conectar() as con:
         for nombre, valor in (("lab_url", url), ("lab_clave", clave)):
             con.execute(
