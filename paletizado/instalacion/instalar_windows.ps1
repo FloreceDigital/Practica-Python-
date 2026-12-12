@@ -28,6 +28,15 @@ $Puerto     = 5000
 
 function Paso($texto) { Write-Host ""; Write-Host "==> $texto" -ForegroundColor Cyan }
 function Ok($texto)   { Write-Host "    $texto" -ForegroundColor Green }
+
+# Apaga el servidor que ya este corriendo. Detener la tarea no siempre cierra
+# Python (queda vivo el proceso hijo), y entonces seguiria la version anterior.
+function DetenerServidor {
+    Stop-ScheduledTask -TaskName "Tarimas - Servidor" -ErrorAction SilentlyContinue
+    Get-NetTCPConnection -LocalPort $Puerto -State Listen -ErrorAction SilentlyContinue |
+        ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }
+    Start-Sleep -Seconds 2
+}
 function NuevaClave {
     $letras = (48..57) + (65..90) + (97..122)
     return -join (1..20 | ForEach-Object { [char]($letras | Get-Random) })
@@ -124,6 +133,7 @@ Remove-Item Env:\PGPASSWORD
 
 # --------------------------------------------------------------------------
 Paso "Copiando la app a $App"
+DetenerServidor
 robocopy $Origen $App /MIR /XD instalacion __pycache__ datos .git /NFL /NDL /NJH /NJS /NP | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "Fallo la copia de archivos (robocopy $LASTEXITCODE)" }
 $global:LASTEXITCODE = 0
@@ -174,7 +184,7 @@ $Principal = New-ScheduledTaskPrincipal -UserId "S-1-5-18" -LogonType ServiceAcc
 $Ajustes = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
     -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) `
     -StartWhenAvailable -MultipleInstances IgnoreNew
-Stop-ScheduledTask -TaskName "Tarimas - Servidor" -ErrorAction SilentlyContinue
+DetenerServidor
 Register-ScheduledTask -TaskName "Tarimas - Servidor" -Force -Principal $Principal -Settings $Ajustes `
     -Action (New-ScheduledTaskAction -Execute "cmd.exe" -Argument "/c `"$Iniciar`"") `
     -Trigger (New-ScheduledTaskTrigger -AtStartup) | Out-Null
@@ -217,10 +227,11 @@ $Ips = Get-NetIPAddress -AddressFamily IPv4 |
     Where-Object { $_.IPAddress -notlike "127.*" -and $_.IPAddress -notlike "169.254.*" } |
     Select-Object -ExpandProperty IPAddress
 try {
-    Invoke-WebRequest "http://localhost:$Puerto/resumen" -UseBasicParsing -TimeoutSec 20 | Out-Null
+    # /entrar solo existe en la version nueva: si falla, sigue la anterior
+    Invoke-WebRequest "http://localhost:$Puerto/entrar" -UseBasicParsing -TimeoutSec 20 | Out-Null
     $estado = "La app esta funcionando."
 } catch {
-    $estado = "La app todavia no responde. Revisa $Logs\servidor.log"
+    $estado = "La app todavia no responde. Reinicia la PC; si sigue igual revisa $Logs\servidor.log"
 }
 
 Write-Host ""
