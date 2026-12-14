@@ -75,7 +75,7 @@ PUBLICAS = {"entrar", "salir", "static"}
 # Lo que no esté aquí es solo para Administración.
 AREA = {
     "inicio": None, "mi_clave": None, "api_sesion": None,
-    "menu": "supervisor", "accesos": "supervisor", "api_version_linea": None, "etiqueta": None,
+    "menu": "supervisor", "accesos": "supervisor", "consultar_tarimas": "supervisor", "api_version_linea": None, "etiqueta": None,
     "api_checklist": None,  # se revisa adentro según el checklist
     "montacargas": "montacargas", "api_registrar": "montacargas", "api_reimprimir": "montacargas",
     "operador": "operador", "operador_sin_linea": "operador", "api_corregir": "operador",
@@ -236,6 +236,25 @@ def admin_reiniciar():
                                       request.user_agent.string)
                 mensaje = "Listo: se borraron los datos de prueba. El respaldo quedó en C:\\Tarimas\\respaldos."
     return render_template("admin_reiniciar.html", conteo=registro.conteo_datos(), error=error, mensaje=mensaje)
+
+
+@app.route("/tarimas")
+def consultar_tarimas():
+    """Consulta de tarimas por día de producción, turno y línea, sin descargar el Excel."""
+    hoy = registro.dia_produccion(datetime.now())
+    try:
+        fecha = date.fromisoformat(request.args.get("fecha") or str(hoy))
+    except ValueError:
+        fecha = hoy
+    turno = request.args.get("turno", "")
+    turno = turno if turno in ("1", "2", "3") else ""
+    linea = request.args.get("linea", "")
+    texto = request.args.get("q", "").strip()[:40]
+    tarimas, totales = registro.consultar_tarimas(fecha, turno or None, linea or None, texto)
+    return render_template("consultar_tarimas.html", ultimas=tarimas, totales=totales, fecha=fecha,
+                           turno=turno, linea=linea, q=texto, lineas=registro.lineas(solo_activas=False),
+                           anterior=fecha - timedelta(days=1), siguiente=fecha + timedelta(days=1),
+                           es_hoy=(fecha == hoy), mostrar_linea=not linea)
 
 
 @app.route("/api/sesion")

@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block titulo %}Consultar tarimas{% endblock %}
+{% block barra %}
+  <h1>Consultar tarimas</h1>
+  <a class="cambiar" href="/">← Inicio</a>
+{% endblock %}
+{% block contenido %}
+  <form class="filtros" method="get" id="filtros">
+    <label>Día de producción <input type="date" name="fecha" value="{{ fecha }}" onchange="this.form.submit()"></label>
+    <label>Turno
+      <select name="turno" onchange="this.form.submit()">
+        <option value="">Los 3 turnos</option>
+        {% for n in ("1", "2", "3") %}<option value="{{ n }}" {{ "selected" if turno == n }}>Turno {{ n }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Línea
+      <select name="linea" onchange="this.form.submit()">
+        <option value="">Todas</option>
+        {% for l in lineas %}<option value="{{ l.codigo }}" {{ "selected" if linea == l.codigo }}>{{ l.nombre }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Buscar <input type="search" name="q" value="{{ q }}" placeholder="Pallet, folio, lote, SAP…"></label>
+    <button type="submit">Ver</button>
+  </form>
+  <p class="nota navega-dia">
+    <a href="?fecha={{ anterior }}&turno={{ turno }}&linea={{ linea }}">← Día anterior</a>
+    {% if not es_hoy %} · <a href="?turno={{ turno }}&linea={{ linea }}">Hoy</a>
+      · <a href="?fecha={{ siguiente }}&turno={{ turno }}&linea={{ linea }}">Día siguiente →</a>{% endif %}
+    · El día de producción empieza con el turno 1; el turno 3 de la madrugada cuenta en el día anterior.
+  </p>
+
+  <div class="tarjetas">
+    <div class="tarjeta"><div class="num">{{ totales.tarimas }}</div><div class="lbl">Tarimas</div></div>
+    {% if totales.fardos %}<div class="tarjeta"><div class="num">{{ "{:,}".format(totales.fardos) }}</div><div class="lbl">Fardos / cajas</div></div>{% endif %}
+    {% if totales.bolsas %}<div class="tarjeta"><div class="num">{{ "{:,}".format(totales.bolsas) }}</div><div class="lbl">Bolsas</div></div>{% endif %}
+    <div class="tarjeta"><div class="num">{{ "{:,}".format(totales.libras) }}</div><div class="lbl">Libras</div></div>
+    <div class="tarjeta"><div class="num">{{ "{:,.1f}".format(totales.libras / 2204.62) }}</div><div class="lbl">Toneladas métricas</div></div>
+  </div>
+  {% if totales.incompletas or totales.anuladas or totales.corregidas %}
+    <p class="nota">{{ totales.incompletas }} incompleta{{ "s" if totales.incompletas != 1 }}
+      · {{ totales.corregidas }} corregida{{ "s" if totales.corregidas != 1 }}
+      · {{ totales.anuladas }} anulada{{ "s" if totales.anuladas != 1 }} (no cuentan en los totales)</p>
+  {% endif %}
+
+  {% set vacio = "No hay tarimas con esos filtros." %}{% include "_tabla_tarimas.html" %}
+
+  <p class="nota" style="margin-top:16px">
+    <a href="/excel?desde={{ fecha }}&hasta={{ fecha }}{% if linea %}&linea={{ linea }}{% endif %}">Descargar este día en Excel</a>
+  </p>
+{% endblock %}

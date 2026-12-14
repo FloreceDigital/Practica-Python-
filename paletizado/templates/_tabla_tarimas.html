@@ -39,7 +39,7 @@
           <td><a href="/etiqueta/{{ t.folio }}">etiqueta</a></td>
         </tr>
       {% else %}
-        <tr><td colspan="14">Aún no hay tarimas registradas.</td></tr>
+        <tr><td colspan="14">{{ vacio or "Aún no hay tarimas registradas." }}</td></tr>
       {% endfor %}
     </tbody>
   </table>

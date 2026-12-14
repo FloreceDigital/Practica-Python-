@@ -969,3 +969,42 @@ def reiniciar_pruebas():
                               presentacion_activa_id = NULL""")
         # Que el color del laboratorio se vuelva a poner en la siguiente consulta
         con.execute("DELETE FROM ajustes WHERE clave = 'lab_ultima'")
+
+
+# --- Consulta de tarimas (supervisor) ------------------------------------------
+
+def consultar_tarimas(fecha, turno=None, linea_codigo=None, texto="", limite=2000):
+    """Tarimas de un día de producción, opcionalmente de un turno y una línea.
+    `texto` busca en folio, lote, producto, número de pallet o nombres."""
+    condiciones, params = ["t.fecha_turno = %s"], [fecha]
+    if turno:
+        condiciones.append("t.turno = %s")
+        params.append(int(turno))
+    if linea_codigo:
+        condiciones.append("l.codigo = %s")
+        params.append(linea_codigo)
+    if texto:
+        condiciones.append("""(t.folio ILIKE %s OR t.lote ILIKE %s OR t.codigo_sap ILIKE %s
+                               OR t.descripcion ILIKE %s OR t.presentacion ILIKE %s
+                               OR t.numero_pallet::text = %s OR t.montacarguista ILIKE %s
+                               OR t.operador_produccion ILIKE %s)""")
+        like = f"%{texto}%"
+        params += [like, like, like, like, like, texto, like, like]
+    with db.conectar() as con:
+        filas = con.execute(
+            _SELECT_TARIMA + " WHERE " + " AND ".join(condiciones)
+            + " ORDER BY t.fecha_hora DESC, t.id DESC LIMIT %s",
+            params + [limite],
+        ).fetchall()
+    tarimas = [_formatear(f) for f in filas]
+    ok = [t for t in tarimas if t["estado"] == "OK"]
+    totales = {
+        "tarimas": len(ok),
+        "fardos": sum(int(t["fardos"] or 0) for t in ok if t.get("unidad") in ("fardo", "caja")),
+        "bolsas": sum(int(t["bolsas"] or 0) for t in ok if t.get("unidad") in ("bolsa", "bin")),
+        "libras": sum(int(t["libras"] or 0) for t in ok),
+        "incompletas": sum(1 for t in ok if t["completa"] == "NO"),
+        "anuladas": len(tarimas) - len(ok),
+        "corregidas": sum(1 for t in ok if t.get("correcciones")),
+    }
+    return tarimas, totales
