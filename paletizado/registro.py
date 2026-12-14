@@ -51,6 +51,17 @@ ROLES = {
     "supervisor": "Supervisor de turno",
     "estibador": "Estibador",
 }
+# Si alguien tiene varios puestos, el principal (para ordenar la lista) es el más alto
+ORDEN_PUESTOS = ("supervisor", "operador", "montacargas", "estibador")
+
+
+def puesto_principal(puestos):
+    return next((p for p in ORDEN_PUESTOS if p in puestos), "estibador")
+
+
+def limpiar_puestos(puestos):
+    """Puestos válidos, sin repetir, en el orden de ORDEN_PUESTOS."""
+    return [p for p in ORDEN_PUESTOS if p in set(puestos or [])]
 
 
 # --- Turnos y lote ------------------------------------------------------------
@@ -310,7 +321,7 @@ def guardar_linea(datos, linea_id=None):
 def personas(rol=None, solo_activas=True):
     condiciones, params = [], []
     if rol:
-        condiciones.append("rol = %s")
+        condiciones.append("%s = ANY(puestos)")
         params.append(rol)
     if solo_activas:
         condiciones.append("activa")
@@ -326,29 +337,118 @@ def agregar_persona(nombre, rol):
     if not nombre or rol not in ROLES:
         raise ValueError("Nombre o puesto no válido")
     with db.conectar() as con:
-        con.execute(
-            """INSERT INTO personas (nombre, rol) VALUES (%s, %s)
-               ON CONFLICT (nombre, rol) DO UPDATE SET activa = TRUE""",
-            (nombre, rol),
-        )
+        # Si ya existe con ese nombre (en otro puesto), se le agrega el puesto: una sola persona
+        existe = con.execute(
+            "SELECT id, puestos FROM personas WHERE lower(nombre) = lower(%s) ORDER BY id LIMIT 1", (nombre,)
+        ).fetchone()
+        if existe:
+            puestos = limpiar_puestos(list(existe["puestos"]) + [rol])
+            con.execute("UPDATE personas SET puestos = %s, rol = %s, activa = TRUE WHERE id = %s",
+                        (puestos, puesto_principal(puestos), existe["id"]))
+        else:
+            con.execute("INSERT INTO personas (nombre, rol, puestos) VALUES (%s, %s, %s)",
+                        (nombre, rol, [rol]))
 
 
-def editar_persona(persona_id, nombre, rol):
-    """Cambia nombre y puesto. Las tarimas ya registradas conservan el nombre
-    con el que se guardaron. Un estibador no entra a la app: pierde su usuario."""
+def editar_persona(persona_id, nombre, puestos):
+    """Cambia nombre y puestos. Las tarimas ya registradas conservan el nombre
+    con el que se guardaron. Si solo queda de estibador, no entra a la app: pierde su usuario."""
     nombre = " ".join(nombre.split())
-    if not nombre or rol not in ROLES:
-        raise ValueError("Nombre o puesto no válido")
+    if isinstance(puestos, str):
+        puestos = [puestos]
+    puestos = limpiar_puestos(puestos)
+    if not nombre:
+        raise ValueError("Escribe el nombre")
+    if not puestos:
+        raise ValueError("Marca al menos un puesto")
     with db.conectar() as con:
         repetida = con.execute(
-            "SELECT 1 FROM personas WHERE lower(nombre) = lower(%s) AND rol = %s AND id <> %s",
-            (nombre, rol, persona_id),
+            "SELECT 1 FROM personas WHERE lower(nombre) = lower(%s) AND id <> %s", (nombre, persona_id)
         ).fetchone()
         if repetida:
-            raise ValueError(f"Ya existe {nombre} como {ROLES[rol]}")
-        con.execute("UPDATE personas SET nombre = %s, rol = %s WHERE id = %s", (nombre, rol, persona_id))
-        if rol == "estibador":
+            raise ValueError(f"Ya existe otra persona llamada {nombre}. Si es la misma, usa «Unir» abajo.")
+        con.execute("UPDATE personas SET nombre = %s, rol = %s, puestos = %s WHERE id = %s",
+                    (nombre, puesto_principal(puestos), puestos, persona_id))
+        if puestos == ["estibador"]:
             con.execute("UPDATE personas SET usuario = NULL, clave_hash = '' WHERE id = %s", (persona_id,))
+
+
+def unir_personas(dejar_id, quitar_id):
+    """Junta dos registros de la misma persona: se queda uno con todos los puestos.
+    Si solo uno tiene usuario, se queda ese usuario; si los dos, el del registro que se deja."""
+    if dejar_id == quitar_id:
+        raise ValueError("Escoge a otra persona")
+    with db.conectar() as con:
+        a = con.execute("SELECT * FROM personas WHERE id = %s", (dejar_id,)).fetchone()
+        b = con.execute("SELECT * FROM personas WHERE id = %s", (quitar_id,)).fetchone()
+        if not a or not b:
+            raise ValueError("Persona no encontrada")
+        puestos = limpiar_puestos(list(a["puestos"]) + list(b["puestos"]))
+        usuario, clave = a["usuario"], a["clave_hash"]
+        if not clave and b["clave_hash"]:
+            usuario, clave = b["usuario"], b["clave_hash"]
+        con.execute("DELETE FROM personas WHERE id = %s", (quitar_id,))
+        con.execute(
+            """UPDATE personas SET puestos = %s, rol = %s, usuario = %s, clave_hash = %s,
+                      activa = %s WHERE id = %s""",
+            (puestos, puesto_principal(puestos), usuario, clave, a["activa"] or b["activa"], dejar_id),
+        )
+    return a["nombre"], b["nombre"]
+
+
+def unir_repetidos():
+    """Junta a las personas que se dieron de alta con el mismo nombre en dos puestos
+    (de antes, cuando cada puesto era un registro aparte). Si las dos tienen usuario,
+    no se tocan: se unen a mano en Administración."""
+    unidas = []
+    with db.conectar() as con:
+        grupos = con.execute(
+            """SELECT lower(nombre) AS n, array_agg(id ORDER BY (clave_hash <> '') DESC, id) AS ids,
+                      count(*) FILTER (WHERE clave_hash <> '') AS con_usuario
+               FROM personas GROUP BY lower(nombre) HAVING count(*) > 1"""
+        ).fetchall()
+    for g in grupos:
+        if g["con_usuario"] > 1:
+            continue
+        dejar, *otros = g["ids"]
+        for otro in otros:
+            unidas.append(unir_personas(dejar, otro))
+    return unidas
+
+
+def borrar_linea(linea_id):
+    """Borra una línea que no tiene tarimas ni checklists. Si ya tiene, se desactiva en su lugar
+    (las tarimas necesitan su línea para el Excel y la trazabilidad)."""
+    with db.conectar() as con:
+        l = con.execute("SELECT nombre FROM lineas WHERE id = %s", (linea_id,)).fetchone()
+        if not l:
+            raise ValueError("Esa línea ya no existe")
+        n = con.execute("SELECT count(*) AS n FROM tarimas WHERE linea_id = %s", (linea_id,)).fetchone()["n"]
+        c = con.execute("SELECT count(*) AS n FROM checklists WHERE linea_id = %s", (linea_id,)).fetchone()["n"]
+        if n or c:
+            raise ValueError(f"{l['nombre']} ya tiene {n} tarima(s) y {c} checklist(s) registrados: no se puede "
+                             "borrar sin perderlos. Desactívala (editar → quita «Activa») o, si eran pruebas, "
+                             "usa «Reiniciar pruebas» primero.")
+        con.execute("DELETE FROM lineas WHERE id = %s", (linea_id,))
+    return l["nombre"]
+
+
+def borrar_presentacion(presentacion_id):
+    """Borra un producto que no tiene tarimas. Si ya tiene, se desactiva en su lugar."""
+    with db.conectar() as con:
+        p = con.execute("SELECT nombre FROM presentaciones WHERE id = %s", (presentacion_id,)).fetchone()
+        if not p:
+            raise ValueError("Esa presentación ya no existe")
+        n = con.execute("SELECT count(*) AS n FROM tarimas WHERE presentacion_id = %s",
+                        (presentacion_id,)).fetchone()["n"]
+        if n:
+            raise ValueError(f"«{p['nombre']}» ya tiene {n} tarima(s) registradas: no se puede borrar sin "
+                             "perderlas. Desactívala (editar → quita «Activa») o, si eran pruebas, usa "
+                             "«Reiniciar pruebas» primero.")
+        con.execute("UPDATE lineas SET presentacion_activa_id = NULL WHERE presentacion_activa_id = %s",
+                    (presentacion_id,))
+        con.execute("DELETE FROM presentaciones WHERE id = %s", (presentacion_id,))
+    return p["nombre"]
 
 
 def borrar_persona(persona_id):

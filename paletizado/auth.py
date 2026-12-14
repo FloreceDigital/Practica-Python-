@@ -45,6 +45,15 @@ def puede(rol, area):
     return area in ACCESO.get(rol, set())
 
 
+def puede_alguno(puestos, area):
+    """Con varios puestos, ve lo de todos (ej. operador y montacargas)."""
+    return any(puede(p, area) for p in puestos)
+
+
+def puestos_de_sesion(u):
+    return u.get("puestos") or [u["rol"]]
+
+
 def llave_secreta():
     """Llave que firma las sesiones. Se crea una vez y se guarda en la base de datos,
     así las sesiones sobreviven a un reinicio de la PC."""
@@ -90,13 +99,13 @@ def entrar(usuario, clave):
     if hmac.compare_digest(usuario.lower(), config.ADMIN_USUARIO.lower()):
         if hmac.compare_digest(clave, config.ADMIN_CONTRASENA):
             _fallos.pop(usuario.lower(), None)
-            return {"id": 0, "nombre": "Administración", "rol": "admin"}
+            return {"id": 0, "nombre": "Administración", "rol": "admin", "puestos": ["admin"]}
         _fallo(usuario)
         raise ErrorUsuario("Usuario o contraseña incorrectos.")
 
     with db.conectar() as con:
         p = con.execute(
-            """SELECT id, nombre, rol, clave_hash FROM personas
+            """SELECT id, nombre, rol, puestos, clave_hash FROM personas
                WHERE lower(usuario) = lower(%s) AND activa""",
             (usuario,),
         ).fetchone()
@@ -104,31 +113,43 @@ def entrar(usuario, clave):
         _fallo(usuario)
         raise ErrorUsuario("Usuario o contraseña incorrectos.")
     _fallos.pop(usuario.lower(), None)
-    return {"id": p["id"], "nombre": p["nombre"], "rol": p["rol"]}
+    puestos = _puestos_con_pantalla(p["puestos"] or [p["rol"]])
+    if not puestos:
+        raise ErrorUsuario("Tu puesto no entra a la app. Pídele a Administración que lo revise.")
+    return {"id": p["id"], "nombre": p["nombre"], "rol": puestos[0], "puestos": puestos}
 
 
-def sigue_activa(persona_id, rol=None, nombre=None):
+def _puestos_con_pantalla(puestos):
+    """Los puestos que tienen pantalla en la app (el estibador no), el más alto primero."""
+    return [p for p in ("supervisor", "operador", "montacargas") if p in puestos]
+
+
+def sigue_activa(persona_id, puestos=None, nombre=None):
     """La persona puede seguir dentro: no la desactivaron, no le quitaron la
-    contraseña y no le cambiaron el nombre ni el puesto."""
+    contraseña y no le cambiaron el nombre ni los puestos."""
     if persona_id == 0:
         return True
     with db.conectar() as con:
         fila = con.execute(
-            "SELECT rol, nombre FROM personas WHERE id = %s AND activa AND clave_hash <> ''", (persona_id,)
+            "SELECT rol, puestos, nombre FROM personas WHERE id = %s AND activa AND clave_hash <> ''",
+            (persona_id,),
         ).fetchone()
     if fila is None:
         return False
-    return (rol is None or fila["rol"] == rol) and (nombre is None or fila["nombre"] == nombre)
+    if isinstance(puestos, str):
+        puestos = [puestos]
+    actuales = _puestos_con_pantalla(fila["puestos"] or [fila["rol"]])
+    return (puestos is None or set(puestos) == set(actuales)) and (nombre is None or fila["nombre"] == nombre)
 
 
 def guardar_acceso(persona_id, usuario, clave):
     """Admin: fija el usuario y, si se escribe, una contraseña nueva."""
     usuario = "".join((usuario or "").split()).lower()[:40]
     with db.conectar() as con:
-        p = con.execute("SELECT rol FROM personas WHERE id = %s", (persona_id,)).fetchone()
+        p = con.execute("SELECT rol, puestos FROM personas WHERE id = %s", (persona_id,)).fetchone()
         if p is None:
             raise ErrorUsuario("Persona no encontrada.")
-        if p["rol"] not in PUESTOS_CON_USUARIO:
+        if not set(p["puestos"] or [p["rol"]]) & set(PUESTOS_CON_USUARIO):
             raise ErrorUsuario("Los estibadores no entran a la app; no necesitan usuario.")
         if not usuario:
             raise ErrorUsuario("Escribe el usuario.")

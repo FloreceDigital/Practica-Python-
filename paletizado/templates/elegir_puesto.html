@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block titulo %}¿Qué vas a hacer?{% endblock %}
+{% block barra %}<h1>¿Qué vas a hacer?</h1>{% endblock %}
+{% block contenido %}
+  <p class="nota">Tienes varios puestos. Escoge el de ahorita; lo puedes cambiar después con «Cambiar puesto».</p>
+  <div class="puestos">
+    {% for p in puestos %}
+      <a class="puesto" href="{{ url_for('elegir_puesto', p=p) }}">
+        <span><span class="t">{{ nombres[p].split(' (')[0] }}</span>
+          <span class="d">{{ {'montacargas': 'Checklist del montacargas y etiquetas', 'operador': 'Arranque y cierre de línea, color y lotes', 'supervisor': 'Tablero, asignación de líneas y checklists'}[p] }}</span></span>
+      </a>
+    {% endfor %}
+  </div>
+{% endblock %}

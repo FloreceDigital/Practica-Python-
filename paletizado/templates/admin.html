@@ -22,7 +22,9 @@
             <td>{{ l.codigo }}</td><td>{{ l.nombre }}</td><td>{{ l.impresora_ip or "navegador de la tablet" }}</td>
             <td>{{ l.ultimo_folio }}</td><td>{{ asignaciones.get(l.id, [])|length }}</td>
             <td>{{ "Activa" if l.activa else "Inactiva" }}</td>
-            <td><a href="/admin/linea/{{ l.id }}">editar</a></td>
+            <td class="acciones-fila"><a href="/admin/linea/{{ l.id }}">editar</a>
+              <form method="post" action="/admin/linea/{{ l.id }}/borrar" onsubmit="return confirm('¿Borrar {{ l.nombre|e }}?');">
+                <button class="enlace anular" type="submit">borrar</button></form></td>
           </tr>
         {% else %}<tr><td colspan="7">Sin líneas.</td></tr>{% endfor %}
       </tbody>
@@ -40,7 +42,9 @@
             <td>{{ p.libras_por_bolsa }}</td><td>{{ p.bolsas_por_fardo }}</td><td>{{ p.fardos_por_tarima }}</td>
             <td>{% for l in lineas if p.id in asignaciones.get(l.id, []) %}{{ l.codigo }}{{ ", " if not loop.last }}{% else %}—{% endfor %}</td>
             <td>{{ "Activa" if p.activa else "Inactiva" }}</td>
-            <td><a href="/admin/presentacion/{{ p.id }}">editar</a></td>
+            <td class="acciones-fila"><a href="/admin/presentacion/{{ p.id }}">editar</a>
+              <form method="post" action="/admin/presentacion/{{ p.id }}/borrar" onsubmit="return confirm('¿Borrar {{ p.nombre|e }}?');">
+                <button class="enlace anular" type="submit">borrar</button></form></td>
           </tr>
         {% else %}<tr><td colspan="9">Sin presentaciones.</td></tr>{% endfor %}
       </tbody>

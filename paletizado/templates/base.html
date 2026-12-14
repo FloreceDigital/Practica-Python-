@@ -14,6 +14,8 @@
   <header class="barra"><a class="marca" href="/" aria-label="Inicio"><img src="{{ url_for('static', filename='flor.svg') }}" alt=""></a>{% block barra %}{% endblock %}
     {% if g.get("usuario") %}
       <span class="usuario-sesion"><b>{{ g.usuario.nombre }}</b>
+        {% if g.usuario.puestos and g.usuario.puestos|length > 1 and "supervisor" not in g.usuario.puestos %}
+          <a href="/puesto">Cambiar puesto ({{ g.usuario.rol|capitalize }})</a>{% endif %}
         {% if g.usuario.rol != "admin" %}<a href="/mi-clave">Mi contraseña</a>{% endif %}
         <a class="cambiar" href="/salir">Salir</a></span>
     {% endif %}

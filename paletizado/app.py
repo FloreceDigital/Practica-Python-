@@ -74,7 +74,7 @@ PUBLICAS = {"entrar", "salir", "static"}
 # Qué puesto necesita cada pantalla (None = cualquiera que haya entrado).
 # Lo que no esté aquí es solo para Administración.
 AREA = {
-    "inicio": None, "mi_clave": None, "api_sesion": None,
+    "inicio": None, "mi_clave": None, "api_sesion": None, "elegir_puesto": None,
     "menu": "supervisor", "accesos": "supervisor", "consultar_tarimas": "supervisor", "api_version_linea": None, "etiqueta": None,
     "api_checklist": None,  # se revisa adentro según el checklist
     "montacargas": "montacargas", "api_registrar": "montacargas", "api_reimprimir": "montacargas",
@@ -124,7 +124,7 @@ def control_de_acceso():
         motivo = "cambió el turno"
     elif u["rol"] == "admin" and ahora - u.get("desde", 0) > SESION_ADMIN_HORAS * 3600:
         motivo = f"más de {SESION_ADMIN_HORAS} horas"
-    elif not auth.sigue_activa(u["id"], u.get("rol"), u.get("nombre")):
+    elif not auth.sigue_activa(u["id"], auth.puestos_de_sesion(u), u.get("nombre")):
         motivo = "cambiaron su usuario"
     if motivo:
         if u:
@@ -143,10 +143,17 @@ def control_de_acceso():
 
     area = _area(endpoint)
     areas = area if isinstance(area, tuple) else (area,)
-    if area is not None and not any(auth.puede(u["rol"], a) for a in areas):
+    puestos = auth.puestos_de_sesion(u)
+    if area is not None and not any(auth.puede_alguno(puestos, a) for a in areas):
         if request.path.startswith("/api/"):
             return jsonify(error="Tu usuario no tiene permiso para esto."), 403
         return render_template("sin_permiso.html", volver=inicio_de(u["rol"])), 403
+    # Con varios puestos: al abrir la pantalla de un puesto, ese queda como el puesto actual
+    if (area in ("montacargas", "operador") and area in puestos and u["rol"] != area
+            and "supervisor" not in puestos and not request.path.startswith("/api/")):
+        u["rol"] = area
+        session["u"] = u
+        g.usuario = u
     return None
 
 
@@ -178,6 +185,8 @@ def entrar():
             # Solo regresa a la pantalla que pidió si su puesto la puede ver
             if destino and destino.split("?")[0] not in ("/", "/entrar", "/salir"):
                 return redirect(destino)
+            if len(persona["puestos"]) > 1 and "supervisor" not in persona["puestos"]:
+                return redirect(url_for("elegir_puesto"))
             return redirect(inicio_de(persona["rol"]))
     aviso = {
         "turno": "Tu sesión terminó (cambió el turno o cambiaron tu usuario). Vuelve a entrar.",
@@ -255,6 +264,20 @@ def consultar_tarimas():
                            turno=turno, linea=linea, q=texto, lineas=registro.lineas(solo_activas=False),
                            anterior=fecha - timedelta(days=1), siguiente=fecha + timedelta(days=1),
                            es_hoy=(fecha == hoy), mostrar_linea=not linea)
+
+
+@app.route("/puesto")
+def elegir_puesto():
+    """Para quien tiene varios puestos (ej. operador y montacargas): qué va a hacer ahora."""
+    puestos = auth.puestos_de_sesion(g.usuario)
+    elegido = request.args.get("p", "")
+    if elegido in puestos:
+        g.usuario["rol"] = elegido
+        session["u"] = g.usuario
+        return redirect(inicio_de(elegido))
+    if len(puestos) == 1:
+        return redirect(inicio_de(puestos[0]))
+    return render_template("elegir_puesto.html", puestos=puestos, nombres=registro.ROLES)
 
 
 @app.route("/api/sesion")
@@ -525,7 +548,7 @@ def checklist(rol, tipo):
 def api_checklist():
     datos = request.get_json(force=True)
     rol = str(datos.get("rol", ""))
-    if not auth.puede(g.usuario["rol"], rol):
+    if not auth.puede_alguno(auth.puestos_de_sesion(g.usuario), rol):
         return jsonify(error="Tu usuario no puede llenar este checklist."), 403
     try:
         # El checklist queda a nombre de quien entró con su usuario
@@ -762,8 +785,12 @@ def admin_persona_acceso(persona_id):
     if request.method == "POST":
         try:
             if request.form.get("datos") == "1":
-                registro.editar_persona(persona_id, request.form.get("nombre", ""), request.form.get("rol", ""))
+                registro.editar_persona(persona_id, request.form.get("nombre", ""), request.form.getlist("puestos"))
                 return redirect(url_for("admin_persona_acceso", persona_id=persona_id, aviso="Datos guardados"))
+            if request.form.get("unir"):
+                dejar, quitar = registro.unir_personas(persona_id, int(request.form["unir"]))
+                return redirect(url_for("admin_persona_acceso", persona_id=persona_id,
+                                        aviso=f"Se unió «{quitar}» con «{dejar}»: ahora es una sola persona"))
             if request.form.get("quitar") == "1":
                 auth.quitar_acceso(persona_id)
                 return redirect(url_for("admin_personas", mensaje=f"{persona['nombre']} ya no puede entrar"))
@@ -774,8 +801,9 @@ def admin_persona_acceso(persona_id):
     sugerido = persona["usuario"] or "".join(
         c for c in (persona["nombre"].split()[0] + (persona["nombre"].split()[-1][:1] if len(persona["nombre"].split()) > 1 else "")).lower()
         if c.isalnum())
+    otras = [p for p in registro.personas(solo_activas=False) if p["id"] != persona_id]
     return render_template("admin_acceso.html", persona=persona, sugerido=sugerido, error=error,
-                           aviso=request.args.get("aviso", ""),
+                           aviso=request.args.get("aviso", ""), otras=otras,
                            roles=registro.ROLES, minimo=auth.CLAVE_MINIMA)
 
 
@@ -804,6 +832,24 @@ def admin_linea(linea_id=None):
     if linea_id:
         linea = next((l for l in registro.lineas(False) if l["id"] == linea_id), None)
     return render_template("admin_linea.html", linea=linea, impresoras=etiquetas.impresoras_windows())
+
+
+@app.post("/admin/linea/<int:linea_id>/borrar")
+def admin_linea_borrar(linea_id):
+    try:
+        mensaje = f"Se borró {registro.borrar_linea(linea_id)}"
+    except ValueError as error:
+        mensaje = str(error)
+    return redirect(url_for("admin", mensaje=mensaje))
+
+
+@app.post("/admin/presentacion/<int:presentacion_id>/borrar")
+def admin_presentacion_borrar(presentacion_id):
+    try:
+        mensaje = f"Se borró «{registro.borrar_presentacion(presentacion_id)}»"
+    except ValueError as error:
+        mensaje = str(error)
+    return redirect(url_for("admin", mensaje=mensaje))
 
 
 @app.route("/admin/presentacion", methods=["GET", "POST"])

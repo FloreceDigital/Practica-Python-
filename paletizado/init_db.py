@@ -353,4 +353,8 @@ if __name__ == "__main__":
         datos_iniciales(con)
         if args.importar:
             importar_csv(con, args.importar)
+    # Personas repetidas por puesto (de versiones anteriores): una sola con varios puestos
+    import registro
+    for dejar, quitar in registro.unir_repetidos():
+        print(f"Se unió «{quitar}» con «{dejar}» (misma persona, varios puestos).")
     print("Base de datos lista.")

@@ -10,6 +10,7 @@
       </select></label>
     <label>Nombres (uno por renglón)
       <textarea name="nombres" rows="5" required></textarea></label>
+    <p class="nota">Si el nombre ya existe en otro puesto, se le agrega este puesto (sigue siendo una sola persona con un solo usuario).</p>
     <button type="submit">Agregar</button>
   </form>
 
@@ -18,8 +19,8 @@
     <div class="tabla-envoltura"><table><tbody>
       {% for p in personas if p.rol == clave %}
         <tr class="{{ 'inactiva' if not p.activa }}">
-          <td>{{ p.nombre }}</td><td>{{ "Activo" if p.activa else "Inactivo" }}</td>
-          <td>{% if p.rol != "estibador" %}{% if p.clave_hash %}Usuario: <b>{{ p.usuario }}</b>{% else %}<span class="nota">Sin usuario</span>{% endif %}
+          <td>{{ p.nombre }}{% for otro in p.puestos if otro != clave %} <span class="chip chip-sin">también {{ roles[otro].split(' (')[0] }}</span>{% endfor %}</td><td>{{ "Activo" if p.activa else "Inactivo" }}</td>
+          <td>{% if p.puestos != ["estibador"] %}{% if p.clave_hash %}Usuario: <b>{{ p.usuario }}</b>{% else %}<span class="nota">Sin usuario</span>{% endif %}
             · <a href="/admin/personas/{{ p.id }}/acceso">{{ "Cambiar" if p.clave_hash else "Crear usuario" }}</a>{% endif %}</td>
           <td><a href="/admin/personas/{{ p.id }}/acceso">Editar</a></td>
           <td><form method="post" action="/admin/personas/{{ p.id }}/activa">

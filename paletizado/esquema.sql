@@ -242,3 +242,10 @@ CREATE TABLE IF NOT EXISTS accesos (
     equipo      TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS accesos_fecha_idx ON accesos (fecha);
+
+-- ---------------------------------------------------------------------------
+-- Versión 11: una persona puede tener varios puestos con un solo usuario
+-- (ej. operador que también maneja montacargas). «rol» queda como el puesto principal.
+-- ---------------------------------------------------------------------------
+ALTER TABLE personas ADD COLUMN IF NOT EXISTS puestos TEXT[] NOT NULL DEFAULT '{}';
+UPDATE personas SET puestos = ARRAY[rol] WHERE cardinality(puestos) = 0;
