@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block titulo %}Reiniciar pruebas{% endblock %}
+{% block barra %}
+  <h1>Reiniciar pruebas</h1>
+  <a class="cambiar" href="/admin">Volver</a>
+{% endblock %}
+{% block contenido %}
+  {% if mensaje %}<p class="aviso">{{ mensaje }}</p>{% endif %}
+  {% if error %}<p class="aviso aviso-alerta" role="alert">{{ error }}</p>{% endif %}
+
+  <p>Deja la app en limpio para empezar otra prueba. <b>Antes de borrar se hace un respaldo</b> de toda la base
+    en <b>C:\Tarimas\respaldos</b>, por si hay que recuperar algo.</p>
+
+  <div class="tarjetas">
+    <div class="tarjeta"><div class="num">{{ "{:,}".format(conteo.tarimas) }}</div><div class="lbl">Tarimas</div></div>
+    <div class="tarjeta"><div class="num">{{ "{:,}".format(conteo.checklists) }}</div><div class="lbl">Checklists contestados</div></div>
+    <div class="tarjeta"><div class="num">{{ "{:,}".format(conteo.accesos) }}</div><div class="lbl">Registros de entradas</div></div>
+  </div>
+
+  <h2>Se borra</h2>
+  <ul>
+    <li>Todas las tarimas, correcciones y anulaciones (los folios vuelven a empezar en 1).</li>
+    <li>Los checklists contestados (supervisor, operador y montacargas).</li>
+    <li>Lo asignado en cada línea: producto, operador, auxiliares, color y lotes.</li>
+    <li>La bitácora de quién entró.</li>
+  </ul>
+  <h2>Se queda igual</h2>
+  <ul>
+    <li>El personal con sus usuarios y contraseñas.</li>
+    <li>Productos, líneas e impresoras.</li>
+    <li>Los puntos de los checklists y la conexión con el laboratorio.</li>
+  </ul>
+
+  <form class="formulario" method="post" autocomplete="off">
+    <label>Para confirmar escribe <b>BORRAR</b>
+      <input name="confirmar" autocapitalize="characters" required></label>
+    <button type="submit" class="peligro">Hacer respaldo y borrar datos de prueba</button>
+  </form>
+{% endblock %}

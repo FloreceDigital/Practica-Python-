@@ -190,6 +190,12 @@ def actualizar():
     return estado()
 
 
+def olvidar_lectura():
+    """Después de reiniciar los datos: la siguiente lectura se toma como nueva."""
+    with _candado:
+        _estado.update(lectura=None, lectura_desde=None)
+
+
 def estado():
     """Lo que se muestra en pantalla: última lectura y si está al día."""
     with _candado:

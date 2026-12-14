@@ -15,6 +15,7 @@ Luego en la tablet abrir:  http://IP-DEL-SERVIDOR:5000
 """
 
 import os
+import subprocess
 import socket
 import time
 from datetime import date, datetime, timedelta
@@ -194,6 +195,47 @@ def salir():
                               request.remote_addr, request.user_agent.string)
     session.clear()
     return redirect(url_for("entrar"))
+
+
+def _respaldar_ahora():
+    """Corre el respaldo de la base (el mismo de todos los días) antes de borrar algo.
+    Regresa '' si salió bien, o el motivo si no se pudo."""
+    script = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "respaldo.ps1")
+    if os.name != "nt":
+        return "" if app.testing else "El respaldo automático solo funciona en la PC con Windows."
+    if not os.path.exists(script):
+        return f"No se encontró {script}. Vuelve a correr instalar.cmd."
+    try:
+        r = subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script],
+                           capture_output=True, text=True, timeout=300)
+    except Exception as e:
+        return f"No se pudo hacer el respaldo: {e}"
+    if r.returncode != 0:
+        return "No se pudo hacer el respaldo: " + (r.stderr or r.stdout or "error desconocido")[:300]
+    # Confirma que el archivo de hoy se acaba de escribir y no está vacío
+    archivo = os.path.join(os.path.dirname(script), "respaldos", f"tarimas_{date.today():%Y-%m-%d}.dump")
+    if not os.path.exists(archivo) or os.path.getsize(archivo) == 0 or time.time() - os.path.getmtime(archivo) > 300:
+        return "El respaldo no se generó (no apareció el archivo en C:\\Tarimas\\respaldos). No se borró nada."
+    return ""
+
+
+@app.route("/admin/reiniciar", methods=["GET", "POST"])
+def admin_reiniciar():
+    """Borra lo capturado en las pruebas para empezar otra, después de hacer un respaldo."""
+    error = mensaje = ""
+    if request.method == "POST":
+        if request.form.get("confirmar", "").strip().upper() != "BORRAR":
+            error = "Para confirmar escribe BORRAR (en mayúsculas)."
+        else:
+            error = _respaldar_ahora()
+            if not error:
+                registro.reiniciar_pruebas()
+                laboratorio.olvidar_lectura()
+                auth.registrar_acceso("reinicio", g.usuario, g.usuario.get("usuario", ""),
+                                      "Se hizo respaldo antes de borrar", request.remote_addr,
+                                      request.user_agent.string)
+                mensaje = "Listo: se borraron los datos de prueba. El respaldo quedó en C:\\Tarimas\\respaldos."
+    return render_template("admin_reiniciar.html", conteo=registro.conteo_datos(), error=error, mensaje=mensaje)
 
 
 @app.route("/api/sesion")

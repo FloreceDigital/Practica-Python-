@@ -182,6 +182,7 @@ EVENTOS = {
     "salida": "Salió",
     "vencida": "Sesión cerrada",
     "fallido": "Contraseña incorrecta",
+    "reinicio": "Borró los datos de prueba",
 }
 
 

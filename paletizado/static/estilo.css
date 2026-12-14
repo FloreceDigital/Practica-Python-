@@ -400,3 +400,4 @@ a.btn-grande { text-decoration: none; text-align: center; margin-top: 16px; }
 .lab-detalle b { color: var(--amarillo); }
 .lab-alerta { border-color: var(--amarillo); }
 .tab-lab.lab-alerta > div { border-color: var(--amarillo); }
+.formulario button.peligro { background: #a32626; }

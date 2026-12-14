@@ -27,7 +27,7 @@
             <td>{{ f.usuario }}</td>
             <td>{{ f.rol|capitalize if f.rol else "—" }}</td>
             <td>
-              <span class="chip {{ {'entrada': 'chip-ok', 'salida': 'chip-sin', 'vencida': 'chip-sin', 'fallido': 'chip-cerrada'}[f.evento] }}">{{ eventos.get(f.evento, f.evento) }}</span>
+              <span class="chip {{ {'entrada': 'chip-ok', 'fallido': 'chip-cerrada', 'reinicio': 'chip-esp'}.get(f.evento, 'chip-sin') }}">{{ eventos.get(f.evento, f.evento) }}</span>
               {% if f.detalle %}<div class="nota">{{ f.detalle }}</div>{% endif %}
             </td>
             <td>{{ f.equipo }}<div class="nota">{{ f.ip }}</div></td>

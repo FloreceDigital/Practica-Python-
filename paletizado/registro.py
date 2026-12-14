@@ -940,3 +940,32 @@ def exportar_excel(desde, hasta, linea_codigo=None):
     libro.save(archivo)
     archivo.seek(0)
     return archivo
+
+
+# --- Reiniciar para otra prueba -------------------------------------------------
+
+def conteo_datos():
+    """Cuánto hay que se borraría al reiniciar (para mostrarlo antes de confirmar)."""
+    with db.conectar() as con:
+        return {
+            "tarimas": con.execute("SELECT count(*) AS n FROM tarimas").fetchone()["n"],
+            "checklists": con.execute("SELECT count(*) AS n FROM checklists").fetchone()["n"],
+            "accesos": con.execute("SELECT count(*) AS n FROM accesos").fetchone()["n"],
+        }
+
+
+def reiniciar_pruebas():
+    """Borra lo capturado en las pruebas: tarimas, correcciones, checklists, bitácora de
+    entradas y lo que tenía cada línea (asignación, color, lotes, consecutivo de folios).
+    NO borra: personal y sus usuarios, productos, líneas, impresoras, checklists (puntos),
+    ni la configuración del laboratorio."""
+    with db.conectar() as con:
+        con.execute("""TRUNCATE checklist_respuestas, checklists, correcciones, sheets_pendientes,
+                                tarimas, accesos RESTART IDENTITY""")
+        con.execute("""UPDATE lineas SET ultimo_folio = 0, lote_actual = '', color_actual = '',
+                              color_origen = '', lote_film = '', lote_bale = '', lote_caja = '',
+                              operador_produccion = '', supervisor = '', estibadores = '',
+                              operador_fin_linea = '', asignado_turno = '', lote_manual_dia = '',
+                              presentacion_activa_id = NULL""")
+        # Que el color del laboratorio se vuelva a poner en la siguiente consulta
+        con.execute("DELETE FROM ajustes WHERE clave = 'lab_ultima'")
