@@ -157,6 +157,24 @@ def control_de_acceso():
     return None
 
 
+def _puede_abrir(ruta, puestos):
+    """¿Su puesto puede ver esa pantalla? (para no mandarlo a «sin permiso» al entrar
+    con un QR que no es de su puesto)."""
+    try:
+        endpoint, args = app.url_map.bind("").match(ruta.split("?")[0])
+    except Exception:
+        return False
+    if endpoint in PUBLICAS:
+        return True
+    if endpoint == "elegir_linea":
+        area = args.get("puesto")
+    elif endpoint == "checklist":
+        area = args.get("rol")
+    else:
+        area = AREA.get(endpoint, "admin")
+    return area is None or auth.puede_alguno(puestos, area)
+
+
 @app.route("/entrar", methods=["GET", "POST"])
 def entrar():
     siguiente = request.values.get("siguiente", "")
@@ -183,7 +201,8 @@ def entrar():
                                   request.remote_addr, request.user_agent.string)
             destino = _volver_seguro(siguiente, "")
             # Solo regresa a la pantalla que pidió si su puesto la puede ver
-            if destino and destino.split("?")[0] not in ("/", "/entrar", "/salir"):
+            if destino and destino.split("?")[0] not in ("/", "/entrar", "/salir") \
+                    and _puede_abrir(destino, persona["puestos"]):
                 return redirect(destino)
             if len(persona["puestos"]) > 1 and "supervisor" not in persona["puestos"]:
                 return redirect(url_for("elegir_puesto"))
