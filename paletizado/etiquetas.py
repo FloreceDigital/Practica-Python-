@@ -35,6 +35,8 @@ def texto_qr(tarima):
         f"Pallet {tarima['numero_pallet']}",
         cantidad,
         f"Libras {tarima['libras']}",
+        # El color va solo en el QR (para la planta), no impreso en la papeleta del cliente
+        f"Color {tarima.get('color') or '-'}",
         f"Fecha {tarima['fecha']} Turno {tarima['turno']}",
     ]
     # Sin ^ ni ~: la impresora Zebra los toma como órdenes
@@ -102,7 +104,7 @@ def zpl(tarima):
 ^FO{p(40)},{p(660)}^A0N,{p(42)},{p(42)}^FD{extra}^FS
 ^FO{p(40)},{p(1000)}^A0N,{p(34)},{p(34)}^FD{t['fecha']} {t['hora'][:5]}^FS
 ^FO{p(40)},{p(1045)}^A0N,{p(34)},{p(34)}^FD{t['folio']}^FS
-^FO{p(500)},{p(860)}^BQN,2,{p(7)}^FDLA,{_sin_acentos(texto_qr(tarima))}^FS
+^FO{p(460)},{p(860)}^BQN,2,{p(7)}^FDLA,{_sin_acentos(texto_qr(tarima))}^FS
 ^XZ"""
 
 
