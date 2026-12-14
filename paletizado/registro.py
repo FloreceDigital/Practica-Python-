@@ -351,6 +351,14 @@ def editar_persona(persona_id, nombre, rol):
             con.execute("UPDATE personas SET usuario = NULL, clave_hash = '' WHERE id = %s", (persona_id,))
 
 
+def borrar_persona(persona_id):
+    """Quita a la persona de la lista y su usuario. Lo que ya registró (tarimas, checklists)
+    se queda igual, porque ahí se guarda su nombre tal cual."""
+    with db.conectar() as con:
+        fila = con.execute("DELETE FROM personas WHERE id = %s RETURNING nombre", (persona_id,)).fetchone()
+    return fila["nombre"] if fila else ""
+
+
 def cambiar_persona_activa(persona_id, activa):
     with db.conectar() as con:
         con.execute("UPDATE personas SET activa = %s WHERE id = %s", (activa, persona_id))

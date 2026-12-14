@@ -26,6 +26,10 @@
             <input type="hidden" name="activa" value="{{ '0' if p.activa else '1' }}">
             <button class="enlace" type="submit">{{ "Desactivar" if p.activa else "Activar" }}</button>
           </form></td>
+          <td><form method="post" action="/admin/personas/{{ p.id }}/borrar"
+                onsubmit="return confirm('¿Borrar a {{ p.nombre|e }}{{ ' y su usuario' if p.clave_hash }}? Sus tarimas y checklists se quedan con su nombre.');">
+            <button class="enlace anular" type="submit">Borrar</button>
+          </form></td>
         </tr>
       {% else %}<tr><td>Sin personas.</td></tr>{% endfor %}
     </tbody></table></div>

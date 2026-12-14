@@ -779,6 +779,12 @@ def admin_persona_acceso(persona_id):
                            roles=registro.ROLES, minimo=auth.CLAVE_MINIMA)
 
 
+@app.post("/admin/personas/<int:persona_id>/borrar")
+def admin_persona_borrar(persona_id):
+    nombre = registro.borrar_persona(persona_id)
+    return redirect(url_for("admin_personas", mensaje=f"Se borró a {nombre}" if nombre else "Esa persona ya no existe"))
+
+
 @app.post("/admin/personas/<int:persona_id>/activa")
 def admin_persona_activa(persona_id):
     registro.cambiar_persona_activa(persona_id, request.form.get("activa") == "1")
