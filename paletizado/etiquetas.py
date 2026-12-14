@@ -19,11 +19,26 @@ import config
 
 
 def texto_qr(tarima):
-    """Lo que lleva el código QR. Separado por | para leerlo fácil con un escáner."""
-    return "|".join(
-        str(tarima[c])
-        for c in ("folio", "codigo_sap", "lote", "numero_pallet", "fardos", "libras", "fecha", "turno")
-    )
+    """Lo que lleva el código QR: los datos de la tarima con su nombre, en un solo renglón,
+    para que cualquier celular los muestre completos al escanearlo."""
+    unidad = tarima.get("unidad", "fardo")
+    if unidad == "tote":
+        cantidad = "Super sack"
+    elif unidad in ("bin", "bolsa"):
+        cantidad = f"Bolsas {tarima.get('bolsas', '')}"
+    else:
+        cantidad = f"{'Cajas' if unidad == 'caja' else 'Fardos'} {tarima.get('fardos', '')}"
+    partes = [
+        f"Tarima {tarima['folio']}",
+        f"SAP {tarima['codigo_sap']}",
+        f"Lote {tarima['lote']}",
+        f"Pallet {tarima['numero_pallet']}",
+        cantidad,
+        f"Libras {tarima['libras']}",
+        f"Fecha {tarima['fecha']} Turno {tarima['turno']}",
+    ]
+    # Sin ^ ni ~: la impresora Zebra los toma como órdenes
+    return " / ".join(partes).replace("^", "").replace("~", "")
 
 
 def qr_de_texto(texto):
