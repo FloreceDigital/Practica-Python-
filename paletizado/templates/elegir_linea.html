@@ -4,11 +4,18 @@
 {% block barra %}
   <h1>{{ titulo }}</h1>
   <span class="dato">Turno <b>{{ turno }}</b></span>
-  {% if g.usuario.rol in ("supervisor", "admin") %}<a class="cambiar" href="/">← Atrás</a>{% endif %}
 {% endblock %}
 {% block contenido %}
   {# Paso 2 del inicio: la línea, con su estado para saber si ya se puede imprimir #}
+  {% if g.usuario.rol in ("supervisor", "admin") %}
+    <div class="segmentado" role="group" aria-label="Pantalla">
+      <a href="{{ url_for('elegir_linea', puesto='operador') }}" class="{{ 'activa' if puesto == 'operador' }}">Pantalla del operador</a>
+      <a href="{{ url_for('elegir_linea', puesto='montacargas') }}" class="{{ 'activa' if puesto == 'montacargas' }}">Pantalla del montacargas</a>
+    </div>
+    <p class="pregunta-inicio">¿Qué línea quieres ver?</p>
+  {% else %}
   <p class="pregunta-inicio">¿En qué línea estás?</p>
+  {% endif %}
   <div class="lineas-inicio">
     {% for x in lineas %}
       <a class="lin-inicio" href="{{ x.url }}">

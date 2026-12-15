@@ -13,13 +13,25 @@
 <body>
   <header class="barra"><a class="marca" href="/" aria-label="Inicio"><img src="{{ url_for('static', filename='flor.svg') }}" alt=""></a>{% block barra %}{% endblock %}
     {% if g.get("usuario") %}
-      <span class="usuario-sesion"><b>{{ g.usuario.nombre }}</b>
-        {% if g.usuario.puestos and g.usuario.puestos|length > 1 and "supervisor" not in g.usuario.puestos %}
-          <a href="/puesto">Cambiar puesto ({{ g.usuario.rol|capitalize }})</a>{% endif %}
-        {% if g.usuario.rol != "admin" %}<a href="/mi-clave">Mi contraseña</a>{% endif %}
-        <a class="cambiar" href="/salir">Salir</a></span>
+      <span class="usuario-sesion">
+        <details class="menu-usuario">
+          <summary><b>{{ g.usuario.nombre }}</b>{% if g.usuario.rol not in ("admin",) %}<small>{{ {"montacargas": "Montacargas", "operador": "Operador", "supervisor": "Supervisor"}.get(g.usuario.rol, g.usuario.rol|capitalize) }}</small>{% endif %}</summary>
+          <div class="menu-usuario-lista">
+            {% if g.usuario.puestos and g.usuario.puestos|length > 1 and "supervisor" not in g.usuario.puestos %}
+              <a href="/puesto">Cambiar de puesto</a>{% endif %}
+            {% if g.usuario.rol != "admin" %}<a href="/mi-clave">Cambiar mi contraseña</a>{% endif %}
+            {% if g.usuario.rol in ("supervisor", "admin") %}<a href="/accesos">Quién entró a la app</a>
+              <a href="/menu">Códigos QR para las tabletas</a>{% endif %}
+          </div>
+        </details>
+        <a class="cambiar salir" href="/salir">Salir</a></span>
     {% endif %}
   </header>
+  {% if pestanas %}
+  <nav class="pestanas" aria-label="Secciones">
+    {% for p in pestanas %}<a href="{{ p.url }}"{% if p.activa %} class="activa" aria-current="page"{% endif %}>{{ p.texto }}</a>{% endfor %}
+  </nav>
+  {% endif %}
   <main>{% block contenido %}{% endblock %}</main>
   {% block scripts %}{% endblock %}
   {% if g.get("usuario") %}

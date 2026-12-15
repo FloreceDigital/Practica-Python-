@@ -75,7 +75,8 @@ PUBLICAS = {"entrar", "salir", "static"}
 # Lo que no esté aquí es solo para Administración.
 AREA = {
     "inicio": None, "mi_clave": None, "api_sesion": None, "elegir_puesto": None,
-    "menu": "supervisor", "accesos": "supervisor", "consultar_tarimas": "supervisor", "api_version_linea": None, "etiqueta": None,
+    "menu": "supervisor", "accesos": "supervisor", "consultar_tarimas": "supervisor",
+    "graficas": "supervisor", "api_graficas": "supervisor", "api_version_linea": None, "etiqueta": None,
     "api_checklist": None,  # se revisa adentro según el checklist
     "montacargas": "montacargas", "api_registrar": "montacargas", "api_reimprimir": "montacargas",
     "operador": "operador", "operador_sin_linea": "operador", "api_corregir": "operador",
@@ -87,6 +88,58 @@ SESION_ADMIN_HORAS = 12
 # Minutos sin usar la app (sin tocar nada) para que vuelva a pedir usuario y contraseña.
 # Las consultas automáticas de la pantalla (tablero, conteos) no cuentan como uso.
 INACTIVIDAD_MINUTOS = 20
+
+
+# --- Navegación: las mismas pestañas arriba en todas las pantallas de cada puesto ---
+
+def _pestanas(u):
+    """Pestañas de la barra de arriba según los puestos de quien entró.
+    Cada pestaña: (texto, url, endpoints donde se marca como activa)."""
+    puestos = auth.puestos_de_sesion(u)
+    if u["rol"] == "admin" or "supervisor" in puestos:
+        lista = [
+            ("Tablero", "/", {"inicio"}),
+            ("Asignar líneas", "/supervisor", {"supervisor", "checklist:supervisor"}),
+            ("Tarimas", "/tarimas", {"consultar_tarimas"}),
+            ("Gráficas", "/graficas", {"graficas"}),
+            ("Resumen y Excel", "/resumen", {"resumen"}),
+            ("Pantallas de línea", url_for("elegir_linea", puesto="operador"),
+             {"elegir_linea", "operador", "montacargas", "checklist:operador", "checklist:montacargas"}),
+        ]
+        if u["rol"] == "admin":
+            lista.append(("Administración", "/admin", {"admin*"}))
+        return lista
+    lista = []
+    varios = len([p for p in puestos if p in ("montacargas", "operador")]) > 1
+    if "montacargas" in puestos:
+        lista.append(("Montacargas" if varios else "Mis líneas", url_for("elegir_linea", puesto="montacargas"),
+                      {"elegir_linea:montacargas", "montacargas"}))
+        lista.append(("Cierre de turno",
+                      url_for("checklist", rol="montacargas", tipo="cierre", volver="/"),
+                      {"checklist:montacargas"}))
+    if "operador" in puestos:
+        lista.append(("Operador" if varios else "Mis líneas", url_for("elegir_linea", puesto="operador"),
+                      {"elegir_linea:operador", "operador", "checklist:operador"}))
+    return lista
+
+
+def _activa(claves):
+    ep = request.endpoint or ""
+    extra = (request.view_args or {}).get("rol") or (request.view_args or {}).get("puesto")
+    for c in claves:
+        if c.endswith("*") and ep.startswith(c[:-1]):
+            return True
+        if c == ep or (extra and c == f"{ep}:{extra}"):
+            return True
+    return False
+
+
+@app.context_processor
+def navegacion():
+    u = g.get("usuario")
+    if not u:
+        return {"pestanas": []}
+    return {"pestanas": [{"texto": t, "url": url, "activa": _activa(c)} for t, url, c in _pestanas(u)]}
 
 
 def _area(endpoint):
@@ -523,7 +576,8 @@ def operador(codigo):
         lotes_bale=registro.lotes_material_recientes("lote_bale"),
         turno=turno,
         resumen=totales.get(linea["id"], {"tarimas": 0, "fardos": 0, "libras": 0}),
-        ultimas=registro.ultimas(linea["id"]),
+        ultimas=registro.ultimas(linea["id"], 60 if request.args.get("todas") else 12),
+        todas=bool(request.args.get("todas")),
         turnos=registro.resumen_por_turno(date.today() - timedelta(days=6), date.today(), codigo),
         sheets_activo=sheets.activo(),
         sheets_pendientes=sheets.pendientes(),
@@ -663,6 +717,24 @@ def resumen():
         sheets_activo=sheets.activo(),
         sheets_pendientes=sheets.pendientes(),
     )
+
+
+@app.route("/graficas")
+def graficas():
+    """Gráficas para el supervisor y el jefe de planta."""
+    dias = request.args.get("dias", "14")
+    dias = int(dias) if dias in ("7", "14", "30", "60") else 14
+    linea = request.args.get("linea", "")
+    datos = registro.datos_graficas(dias, linea or None)
+    return render_template("graficas.html", datos=datos, dias=dias, linea=linea,
+                           todas=registro.lineas(), turno=registro.resumen_turno()[0])
+
+
+@app.route("/api/graficas")
+def api_graficas():
+    dias = request.args.get("dias", "14")
+    dias = int(dias) if dias in ("7", "14", "30", "60") else 14
+    return registro.datos_graficas(dias, request.args.get("linea") or None)
 
 
 @app.route("/excel")

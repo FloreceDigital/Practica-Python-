@@ -4,8 +4,6 @@
   {# Pantalla del montacarguista: solo lo que necesita quien pone etiquetas #}
   <h1>{{ linea.nombre }}</h1>
   <span class="dato">Turno {{ turno }}: <b>{{ total }}</b> tarimas</span>
-  <a class="cambiar" href="{{ url_for('checklist', rol='montacargas', tipo='cierre', volver='/') }}">Cierre de turno (checklist)</a>
-  <a class="cambiar" href="/">← Líneas</a>
 {% endblock %}
 {% block contenido %}
     {% macro tarjeta(p, activo) %}

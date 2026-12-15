@@ -6,8 +6,6 @@
   <span class="dato">Turno <b>{{ turno }}</b></span>
   <span class="dato">Lote <b>{{ lote }}</b></span>
   {% include "_estado_sheets.html" %}
-  {% if g.usuario.rol in ("supervisor", "admin") %}<a class="cambiar" href="/resumen">Todas las líneas</a>{% endif %}
-  <a class="cambiar" href="/">← Líneas</a>
 {% endblock %}
 {% block contenido %}
   <div class="tarjetas">
@@ -85,12 +83,18 @@
     <button type="submit">Guardar color y lotes</button>
   </form>
 
-  <div class="acciones-turno">
-    <a class="boton" href="{{ url_for('checklist', rol='operador', tipo='cierre', linea=linea.codigo, persona=linea.operador_produccion, volver=url_for('operador', codigo=linea.codigo)) }}">Cierre de línea (checklist)</a>
-  </div>
   {% endif %}
 
-  <h2>Resumen por turno (últimos 7 días)</h2>
+  <div class="seccion-titulo">
+    <h2>Últimas tarimas de la línea</h2>
+    <a class="boton" href="/excel?linea={{ linea.codigo }}">Descargar Excel de hoy</a>
+  </div>
+  {% set mostrar_linea = False %}
+  {% include "_tabla_tarimas.html" %}
+  {% if not todas and ultimas|length >= 12 %}<p><a class="boton" href="?todas=1">Ver más tarimas</a></p>{% endif %}
+
+  <details class="plegable">
+    <summary>Resumen por turno (últimos 7 días)</summary>
   <div class="tabla-envoltura">
     <table>
       <thead><tr><th>Fecha</th><th>Turno</th><th>Tarimas</th><th>Incompletas</th><th>Fardos</th><th>Libras</th>
@@ -106,10 +110,13 @@
     </table>
   </div>
 
-  <div class="titulo-seccion">
-    <h2>Últimas tarimas</h2>
-    <a class="boton" href="/excel?linea={{ linea.codigo }}">Excel de hoy</a>
+  </details>
+
+  {% if asignada and estado.estado != "cerrada" %}
+  <div class="bloque-final">
+    <div><h3>¿Terminó la corrida o el turno?</h3>
+      <p>Haz el cierre de línea. Después el montacargas ya no puede imprimir en esta línea hasta un nuevo arranque.</p></div>
+    <a class="boton" href="{{ url_for('checklist', rol='operador', tipo='cierre', linea=linea.codigo, persona=linea.operador_produccion, volver=url_for('operador', codigo=linea.codigo)) }}">Cierre de línea (checklist)</a>
   </div>
-  {% set mostrar_linea = False %}
-  {% include "_tabla_tarimas.html" %}
+  {% endif %}
 {% endblock %}

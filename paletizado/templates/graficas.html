@@ -1,0 +1,189 @@
+{% extends "base.html" %}
+{% block titulo %}Gráficas de producción{% endblock %}
+{% block barra %}
+  <h1>Gráficas</h1>
+  <span class="dato">Turno <b>{{ turno }}</b></span>
+{% endblock %}
+{% block contenido %}
+<div class="graficas">
+  <form class="filtros-graf" method="get">
+    <div class="segmentado" role="group" aria-label="Periodo">
+      {% for d in (7, 14, 30, 60) %}
+        <button type="submit" name="dias" value="{{ d }}" class="{{ 'activa' if d == dias }}">{{ d }} días</button>
+      {% endfor %}
+    </div>
+    <label class="filtro-linea">Línea
+      <select name="linea" onchange="this.form.submit()">
+        <option value="">Todas</option>
+        {% for l in todas %}<option value="{{ l.codigo }}" {{ "selected" if l.codigo == linea }}>{{ l.nombre }}</option>{% endfor %}
+      </select></label>
+    <input type="hidden" name="dias" value="{{ dias }}">
+    <button type="button" class="boton secundario" id="pantalla-completa">Pantalla completa</button>
+  </form>
+
+  {% set k = datos.kpi %}
+  <div class="kpis">
+    <div class="kpi">
+      <span class="kpi-lbl">Hoy (día de producción)</span>
+      <span class="kpi-num">{{ "{:,.1f}".format(k.ton_hoy) }} <small>t</small></span>
+      {% set dif = k.ton_hoy - k.ton_ayer %}
+      <span class="kpi-sub">{{ k.tarimas_hoy }} tarimas · ayer {{ "{:,.1f}".format(k.ton_ayer) }} t
+        {% if k.ton_ayer %}<b class="{{ 'sube' if dif >= 0 else 'baja' }}">{{ "▲" if dif >= 0 else "▼" }} {{ "{:,.0f}".format((dif / k.ton_ayer * 100)|abs) }}%</b>{% endif %}</span>
+    </div>
+    <div class="kpi">
+      <span class="kpi-lbl">Total del periodo</span>
+      <span class="kpi-num">{{ "{:,.1f}".format(k.total) }} <small>t</small></span>
+      <span class="kpi-sub">últimos {{ dias }} días</span>
+    </div>
+    <div class="kpi">
+      <span class="kpi-lbl">Promedio por día</span>
+      <span class="kpi-num">{{ "{:,.1f}".format(k.promedio) }} <small>t</small></span>
+      <span class="kpi-sub">{{ k.dias_con_produccion }} días con producción</span>
+    </div>
+    <div class="kpi">
+      <span class="kpi-lbl">Mejor día</span>
+      <span class="kpi-num">{{ "{:,.1f}".format(k.mejor_ton) }} <small>t</small></span>
+      <span class="kpi-sub">{{ k.mejor_dia }}</span>
+    </div>
+  </div>
+
+  <section class="graf-panel ancho">
+    <div class="graf-cab"><h2>Toneladas por día</h2><span class="ayuda">Cada color es una línea · toneladas métricas</span></div>
+    <div class="leyenda" id="leyenda-lineas"></div>
+    <div class="lienzo alto"><canvas id="g-dia" role="img" aria-label="Toneladas por día por línea"></canvas></div>
+    <details class="ver-datos"><summary>Ver los números</summary>
+      <div class="tabla-envoltura"><table>
+        <thead><tr><th>Día</th>{% for s in datos.series_dia %}<th>{{ s.nombre }}</th>{% endfor %}<th>Total</th></tr></thead>
+        <tbody>{% for i in range(datos.etiquetas_dia|length)|reverse %}<tr><td>{{ datos.etiquetas_dia[i] }}</td>
+          {% for s in datos.series_dia %}<td>{{ "{:,.2f}".format(s.ton[i]) }}</td>{% endfor %}<td><b>{{ "{:,.2f}".format(datos.total_dia[i]) }}</b></td></tr>{% endfor %}</tbody>
+      </table></div>
+    </details>
+  </section>
+
+  <div class="graf-fila">
+    <section class="graf-panel">
+      <div class="graf-cab"><h2>Ritmo de hoy</h2><span class="ayuda">Tarimas por hora desde que arrancó el turno 1</span></div>
+      <div class="lienzo"><canvas id="g-hora" role="img" aria-label="Tarimas por hora hoy"></canvas></div>
+    </section>
+    <section class="graf-panel">
+      <div class="graf-cab"><h2>Por turno</h2><span class="ayuda">Promedio de toneladas por día en cada turno</span></div>
+      <div class="lienzo"><canvas id="g-turno" role="img" aria-label="Promedio por turno"></canvas></div>
+    </section>
+  </div>
+
+  <div class="graf-fila">
+    <section class="graf-panel">
+      <div class="graf-cab"><h2>Productos</h2><span class="ayuda">Toneladas de cada producto en el periodo</span></div>
+      <div class="lienzo" style="height: {{ 70 + datos.productos|length * 38 }}px"><canvas id="g-prod" role="img" aria-label="Toneladas por producto"></canvas></div>
+    </section>
+    <section class="graf-panel">
+      <div class="graf-cab"><h2>Calidad del registro</h2><span class="ayuda">De cada 100 tarimas, cuántas salieron así</span></div>
+      <div class="tabla-envoltura"><table class="tabla-calidad">
+        <thead><tr><th>Línea</th><th>Tarimas</th><th>Incompletas</th><th>Corregidas</th><th>Anuladas</th></tr></thead>
+        <tbody>
+          {% for c in datos.calidad %}
+            {% set base = (c.ok + c.anuladas) or 1 %}
+            <tr><td>{{ c.nombre }}</td><td><b>{{ c.ok }}</b></td>
+              {% for v in (c.incompletas, c.corregidas, c.anuladas) %}
+                {% set pct = v / base * 100 %}
+                <td><span class="barrita"><i style="width: {{ [pct * 5, 100]|min }}%"></i></span>{{ "{:.0f}".format(pct) }}%</td>
+              {% endfor %}</tr>
+          {% else %}<tr><td colspan="5">Sin tarimas en el periodo.</td></tr>{% endfor %}
+        </tbody>
+      </table></div>
+      <h3 class="sub-graf">Fallas más repetidas en los checklists</h3>
+      {% if datos.fallas %}
+        {% set maxf = datos.fallas[0].veces %}
+        <ul class="fallas">
+          {% for f in datos.fallas %}<li><span class="f-txt">{{ f.texto }}</span>
+            <span class="barrita"><i style="width: {{ f.veces / maxf * 100 }}%"></i></span><b>{{ f.veces }}</b></li>{% endfor %}
+        </ul>
+      {% else %}<p class="ayuda">Ningún "No" en los checklists del periodo. 👍</p>{% endif %}
+    </section>
+  </div>
+  <p class="nota">Se actualiza sola cada 5 minutos. Las tarimas anuladas no cuentan en las toneladas. El turno 3 de la madrugada cuenta en el día en que empezó.</p>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='vendor/chart.umd.js') }}"></script>
+<script>
+(function () {
+  const D = {{ datos|tojson }};
+  // Color fijo por línea (sigue a la línea aunque se filtre). Paleta validada para daltonismo sobre el fondo oscuro.
+  const PALETA = ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"];
+  const ORDEN = {{ todas|map(attribute="codigo")|list|tojson }};
+  const color = (codigo) => PALETA[Math.max(0, ORDEN.indexOf(codigo)) % PALETA.length];
+  const FONDO = "#1b221d", REJILLA = "rgba(255,255,255,.07)", TENUE = "#a3ada5", TEXTO = "#f3f5f2";
+
+  Chart.defaults.color = TENUE;
+  Chart.defaults.font.family = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+  Chart.defaults.font.size = 14;
+  Chart.defaults.plugins.legend.display = false;
+  Chart.defaults.plugins.tooltip.backgroundColor = "#0c100d";
+  Chart.defaults.plugins.tooltip.borderColor = "#2e3a32";
+  Chart.defaults.plugins.tooltip.borderWidth = 1;
+  Chart.defaults.plugins.tooltip.padding = 12;
+  Chart.defaults.plugins.tooltip.titleColor = TEXTO;
+  Chart.defaults.plugins.tooltip.bodyColor = TEXTO;
+  Chart.defaults.maintainAspectRatio = false;
+  const ejes = (apilado, horizontal) => {
+    const valor = { stacked: apilado, beginAtZero: true, grid: { color: REJILLA }, border: { display: false } };
+    const cat = { stacked: apilado, grid: { display: false }, border: { color: "#2e3a32" } };
+    return horizontal ? { x: valor, y: cat } : { x: cat, y: valor };
+  };
+  const barra = { borderRadius: 4, borderSkipped: "start", borderWidth: { top: 2 }, borderColor: FONDO };
+  const t = (v) => v.toLocaleString("es-MX", { maximumFractionDigits: 1 });
+
+  // Leyenda (texto en color de texto; el cuadrito lleva el color de la línea)
+  const ley = document.getElementById("leyenda-lineas");
+  D.series_dia.forEach(s => {
+    const total = s.ton.reduce((a, b) => a + b, 0);
+    ley.insertAdjacentHTML("beforeend",
+      `<span><i style="background:${color(s.codigo)}"></i>${s.nombre} <b>${t(total)} t</b></span>`);
+  });
+
+  new Chart(document.getElementById("g-dia"), {
+    type: "bar",
+    data: { labels: D.etiquetas_dia,
+            datasets: D.series_dia.map(s => ({ label: s.nombre, data: s.ton, backgroundColor: color(s.codigo), ...barra })) },
+    options: { scales: ejes(true), interaction: { mode: "index", intersect: false },
+      plugins: { tooltip: { itemSort: (a, b) => b.raw - a.raw, filter: i => i.raw > 0,
+        callbacks: { label: c => ` ${c.dataset.label}: ${t(c.raw)} t`,
+                     footer: items => `Total: ${t(items.reduce((a, i) => a + i.raw, 0))} t` } } } }
+  });
+
+  new Chart(document.getElementById("g-hora"), {
+    type: "bar",
+    data: { labels: D.etiquetas_hora,
+            datasets: D.series_hora.map(s => ({ label: s.nombre, data: s.tarimas, backgroundColor: color(s.codigo), ...barra })) },
+    options: { scales: Object.assign(ejes(true), {}), interaction: { mode: "index", intersect: false },
+      plugins: { tooltip: { filter: i => i.raw > 0,
+        callbacks: { label: c => ` ${c.dataset.label}: ${c.raw} tarimas`,
+                     footer: items => `Total: ${items.reduce((a, i) => a + i.raw, 0)} tarimas` } } } }
+  });
+
+  new Chart(document.getElementById("g-turno"), {
+    type: "bar",
+    data: { labels: D.turnos.map(x => `Turno ${x.turno}`),
+            datasets: [{ label: "Promedio por día", data: D.turnos.map(x => x.promedio), backgroundColor: "#0b8a45", ...barra, maxBarThickness: 90 }] },
+    options: { scales: ejes(false),
+      plugins: { tooltip: { callbacks: { label: c => ` ${t(c.raw)} t por día · ${D.turnos[c.dataIndex].tarimas} tarimas en total` } } } }
+  });
+
+  new Chart(document.getElementById("g-prod"), {
+    type: "bar",
+    data: { labels: D.productos.map(p => p.nombre),
+            datasets: [{ label: "Toneladas", data: D.productos.map(p => p.ton), backgroundColor: "#0b8a45", ...barra,
+                         borderWidth: { right: 2 }, maxBarThickness: 26 }] },
+    options: { indexAxis: "y", scales: ejes(false, true),
+      plugins: { tooltip: { callbacks: { label: c => ` ${t(c.raw)} t · ${D.productos[c.dataIndex].tarimas} tarimas` } } } }
+  });
+
+  document.getElementById("pantalla-completa").addEventListener("click", () => {
+    const el = document.documentElement;
+    if (document.fullscreenElement) document.exitFullscreen(); else if (el.requestFullscreen) el.requestFullscreen();
+  });
+  setTimeout(() => location.reload(), 5 * 60 * 1000);
+})();
+</script>
+{% endblock %}

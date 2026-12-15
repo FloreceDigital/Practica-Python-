@@ -2,15 +2,21 @@
 {% block titulo %}Administración{% endblock %}
 {% block barra %}
   <h1>Administración</h1>
-  <a class="cambiar" href="/admin/personas">Personal</a>
-  <a class="cambiar" href="/admin/checklists">Checklists</a>
-  <a class="cambiar" href="/admin/laboratorio">Laboratorio</a>
-  <a class="cambiar" href="/accesos">Entradas</a>
-  <a class="cambiar" href="/admin/reiniciar">Reiniciar pruebas</a>
-  <a class="cambiar" href="/resumen">Resumen</a>
 {% endblock %}
 {% block contenido %}
   {% if mensaje %}<p class="aviso">{{ mensaje }}</p>{% endif %}
+
+  <div class="admin-tarjetas">
+    <a class="admin-tarjeta" href="/admin/personas"><b>👥 Personal</b><span>Dar de alta gente, sus puestos, usuario y PIN</span></a>
+    <a class="admin-tarjeta" href="/admin/checklists"><b>✅ Checklists</b><span>Los puntos que se revisan al arrancar y cerrar</span></a>
+    <a class="admin-tarjeta" href="/admin/laboratorio"><b>🧪 Laboratorio</b><span>Conexión con la hoja del color (Google Sheets)</span></a>
+    <a class="admin-tarjeta" href="/accesos"><b>🕒 Quién entró</b><span>Bitácora de entradas y contraseñas incorrectas</span></a>
+    <a class="admin-tarjeta" href="/menu"><b>📱 Códigos QR</b><span>Para abrir la app en las tabletas</span></a>
+    <a class="admin-tarjeta peligro" href="/admin/reiniciar"><b>🗑️ Reiniciar pruebas</b><span>Borra tarimas y checklists de prueba (saca respaldo antes)</span></a>
+  </div>
+
+  <h2 class="sub-admin">Planta: líneas y productos</h2>
+  <p class="ayuda">Cada línea tiene su impresora y los productos que puede correr.</p>
 
   <div class="titulo-seccion"><h2>Líneas</h2><a class="boton" href="/admin/linea">+ Nueva línea</a></div>
   <div class="tabla-envoltura">
@@ -31,7 +37,9 @@
     </table>
   </div>
 
-  <div class="titulo-seccion"><h2>Presentaciones</h2><a class="boton" href="/admin/presentacion">+ Nueva presentación</a></div>
+  <details class="plegable" {{ "open" if abrir_presentaciones }}>
+  <summary>Productos (presentaciones) · {{ presentaciones|length }}</summary>
+  <div class="titulo-seccion"><p class="ayuda">Código SAP, piezas por tarima y en qué líneas se corre cada uno.</p><a class="boton" href="/admin/presentacion">+ Nueva presentación</a></div>
   <div class="tabla-envoltura">
     <table>
       <thead><tr><th>Clave</th><th>Nombre</th><th>Descripción</th><th>lb/bolsa</th><th>Bolsas/fardo</th><th>Fardos/tarima</th><th>Líneas</th><th>Estado</th><th></th></tr></thead>
@@ -50,4 +58,5 @@
       </tbody>
     </table>
   </div>
+  </details>
 {% endblock %}

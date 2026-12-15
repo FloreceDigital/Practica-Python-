@@ -1116,3 +1116,108 @@ def consultar_tarimas(fecha, turno=None, linea_codigo=None, texto="", limite=200
         "corregidas": sum(1 for t in ok if t.get("correcciones")),
     }
     return tarimas, totales
+
+
+# --- Gráficas (supervisor y jefe de planta) ----------------------------------------
+
+def datos_graficas(dias=14, linea_codigo=None):
+    """Todo lo que necesita la página de gráficas, ya agrupado.
+    Toneladas métricas; las anuladas no cuentan en la producción."""
+    hoy = dia_produccion(datetime.now())
+    desde = hoy - timedelta(days=dias - 1)
+    filtro, params = "t.fecha_turno BETWEEN %s AND %s", [desde, hoy]
+    if linea_codigo:
+        filtro += " AND l.codigo = %s"
+        params.append(linea_codigo)
+    ton = f"coalesce(sum(t.libras) FILTER (WHERE t.estado = 'OK'), 0) / {LB_TON_METRICA}"
+    with db.conectar() as con:
+        lineas = [dict(nombre=l["nombre"], codigo=l["codigo"]) for l in con.execute(
+            "SELECT nombre, codigo FROM lineas WHERE activa ORDER BY codigo").fetchall()
+            if not linea_codigo or l["codigo"] == linea_codigo]
+        por_dia = con.execute(
+            f"""SELECT t.fecha_turno AS dia, l.codigo, {ton} AS ton,
+                       count(*) FILTER (WHERE t.estado = 'OK') AS tarimas
+                FROM tarimas t JOIN lineas l ON l.id = t.linea_id
+                WHERE {filtro} GROUP BY 1, 2""", params).fetchall()
+        por_turno = con.execute(
+            f"""SELECT t.turno, {ton} AS ton, count(*) FILTER (WHERE t.estado = 'OK') AS tarimas,
+                       count(DISTINCT t.fecha_turno) AS dias
+                FROM tarimas t JOIN lineas l ON l.id = t.linea_id
+                WHERE {filtro} GROUP BY 1 ORDER BY 1""", params).fetchall()
+        por_hora = con.execute(
+            f"""SELECT extract(hour FROM t.fecha_hora)::int AS hora, l.codigo,
+                       count(*) FILTER (WHERE t.estado = 'OK') AS tarimas
+                FROM tarimas t JOIN lineas l ON l.id = t.linea_id
+                WHERE t.fecha_turno = %s {"AND l.codigo = %s" if linea_codigo else ""}
+                GROUP BY 1, 2""", [hoy] + ([linea_codigo] if linea_codigo else [])).fetchall()
+        productos = con.execute(
+            f"""SELECT t.presentacion AS nombre, {ton} AS ton,
+                       count(*) FILTER (WHERE t.estado = 'OK') AS tarimas
+                FROM tarimas t JOIN lineas l ON l.id = t.linea_id
+                WHERE {filtro} GROUP BY 1 HAVING count(*) FILTER (WHERE t.estado = 'OK') > 0
+                ORDER BY 2 DESC""", params).fetchall()
+        calidad = con.execute(
+            f"""SELECT l.codigo, l.nombre,
+                       count(*) FILTER (WHERE t.estado = 'OK') AS ok,
+                       count(*) FILTER (WHERE t.estado = 'OK' AND NOT t.completa) AS incompletas,
+                       count(*) FILTER (WHERE t.correcciones <> '') AS corregidas,
+                       count(*) FILTER (WHERE t.estado = 'ANULADA') AS anuladas
+                FROM tarimas t JOIN lineas l ON l.id = t.linea_id
+                WHERE {filtro} GROUP BY 1, 2 ORDER BY 1""", params).fetchall()
+        fallas = con.execute(
+            f"""SELECT r.texto, count(*) AS veces
+                FROM checklist_respuestas r JOIN checklists c ON c.id = r.checklist_id
+                LEFT JOIN lineas l ON l.id = c.linea_id
+                WHERE NOT r.ok AND c.fecha_turno BETWEEN %s AND %s
+                {"AND l.codigo = %s" if linea_codigo else ""}
+                GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 8""", params).fetchall()
+
+    dias_lista = [desde + timedelta(days=i) for i in range(dias)]
+    tabla = {(f["dia"], f["codigo"]): f for f in por_dia}
+    series_dia = [{"codigo": l["codigo"], "nombre": l["nombre"],
+                   "ton": [round(float(tabla[(d, l["codigo"])]["ton"]), 2) if (d, l["codigo"]) in tabla else 0
+                           for d in dias_lista]} for l in lineas]
+    total_dia = [round(sum(s["ton"][i] for s in series_dia), 2) for i in range(dias)]
+    tarimas_dia = {d: sum(f["tarimas"] for f in por_dia if f["dia"] == d) for d in dias_lista}
+
+    inicio_t1 = next((ini for n, ini, _f in config.TURNOS if n == 1), 6)
+    horas = [(inicio_t1 + i) % 24 for i in range(24)]
+    ahora = datetime.now()
+    transcurridas = (ahora.hour - inicio_t1) % 24 + 1   # solo hasta la hora actual
+    horas = horas[:transcurridas]
+    th = {(f["hora"], f["codigo"]): f["tarimas"] for f in por_hora}
+    series_hora = [{"codigo": l["codigo"], "nombre": l["nombre"],
+                    "tarimas": [th.get((h, l["codigo"]), 0) for h in horas]} for l in lineas]
+
+    # Mezcla de productos: los 7 principales y el resto en «Otros»
+    prods = [{"nombre": p["nombre"], "ton": round(float(p["ton"]), 2), "tarimas": p["tarimas"]} for p in productos]
+    if len(prods) > 8:
+        resto = prods[7:]
+        prods = prods[:7] + [{"nombre": f"Otros ({len(resto)})", "ton": round(sum(p["ton"] for p in resto), 2),
+                              "tarimas": sum(p["tarimas"] for p in resto)}]
+
+    ayer = hoy - timedelta(days=1)
+    con_produccion = [t for t in total_dia if t > 0]
+    mejor_i = max(range(dias), key=lambda i: total_dia[i]) if con_produccion else None
+    return {
+        "hoy": hoy.isoformat(), "dias": dias, "linea": linea_codigo or "",
+        "lineas": lineas,
+        "etiquetas_dia": [d.strftime("%d/%m") for d in dias_lista],
+        "fechas_dia": [d.isoformat() for d in dias_lista],
+        "series_dia": series_dia, "total_dia": total_dia,
+        "kpi": {
+            "ton_hoy": total_dia[-1], "ton_ayer": total_dia[-2] if dias > 1 else 0,
+            "tarimas_hoy": tarimas_dia[hoy], "tarimas_ayer": tarimas_dia.get(ayer, 0),
+            "promedio": round(sum(con_produccion) / len(con_produccion), 1) if con_produccion else 0,
+            "dias_con_produccion": len(con_produccion),
+            "total": round(sum(total_dia), 1),
+            "mejor_dia": dias_lista[mejor_i].strftime("%d/%m") if mejor_i is not None else "—",
+            "mejor_ton": total_dia[mejor_i] if mejor_i is not None else 0,
+        },
+        "turnos": [{"turno": f["turno"], "ton": round(float(f["ton"]), 1), "tarimas": f["tarimas"],
+                    "promedio": round(float(f["ton"]) / f["dias"], 1) if f["dias"] else 0} for f in por_turno],
+        "etiquetas_hora": [f"{h}:00" for h in horas], "series_hora": series_hora,
+        "productos": prods,
+        "calidad": [dict(f) for f in calidad],
+        "fallas": [dict(f) for f in fallas],
+    }

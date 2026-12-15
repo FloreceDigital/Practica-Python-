@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block titulo %}Laboratorio{% endblock %}
-{% block barra %}<h1>Laboratorio (Google Sheets)</h1><a class="cambiar" href="/admin">Volver</a>{% endblock %}
+{% block barra %}<h1>Laboratorio (Google Sheets)</h1>{% endblock %}
 {% block contenido %}
   {% if error %}<p class="aviso aviso-alerta" role="alert">{{ error }}</p>{% endif %}
   {% if aviso %}<p class="aviso">{{ aviso }}</p>{% endif %}
