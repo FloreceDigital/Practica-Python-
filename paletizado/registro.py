@@ -13,6 +13,7 @@ from psycopg.types.json import Jsonb
 
 import config
 import db
+import sheets
 
 # Columnas que se exportan a Excel y se mandan a Google Sheets, en este orden.
 # Las primeras son las mismas del formulario de Google que usaban antes.
@@ -44,6 +45,16 @@ ENCABEZADOS = [
     ("estado", "Estado"),
 ]
 COLUMNAS = [clave for clave, _ in ENCABEZADOS]
+# Lo que se manda al Control de producción (Google Sheets) de cada tarima
+CAMPOS_HOJA = COLUMNAS + ["codigo_sap", "descripcion", "presentacion", "unidad", "fecha_turno", "linea_codigo"]
+
+
+def _para_hoja(tarima):
+    datos = {c: tarima.get(c, "") for c in CAMPOS_HOJA}
+    # Cantidad de piezas como la piden las pestañas: fardos, cajas o bolsas por tarima;
+    # en los bins, bolsas por bin.
+    datos["piezas"] = tarima.get("bolsas") if tarima.get("unidad") == "bin" else tarima.get("fardos")
+    return datos
 
 ROLES = {
     "montacargas": "Montacargas (Forklift Operator)",
@@ -653,10 +664,10 @@ def registrar_tarima(codigo_linea, presentacion_id, fardos=None,
         tarima = _formatear(
             con.execute(_SELECT_TARIMA + " WHERE t.folio = %s", (folio,)).fetchone()
         )
-        if config.SHEETS_URL:
+        if sheets.activo():
             con.execute(
                 "INSERT INTO sheets_pendientes (mensaje) VALUES (%s)",
-                (Jsonb({"accion": "agregar", "tarima": {c: tarima[c] for c in COLUMNAS}}),),
+                (Jsonb({"accion": "agregar", "tarima": _para_hoja(tarima)}),),
             )
     return tarima
 
@@ -751,10 +762,10 @@ def corregir_tarimas(folios, cambios, motivo, usuario=""):
                 con.execute(_SELECT_TARIMA + " WHERE t.id = %s", (t["id"],)).fetchone()
             )
             corregidas.append(tarima)
-            if config.SHEETS_URL:
+            if sheets.activo():
                 con.execute(
                     "INSERT INTO sheets_pendientes (mensaje) VALUES (%s)",
-                    (Jsonb({"accion": "actualizar", "tarima": {c: tarima[c] for c in COLUMNAS}}),),
+                    (Jsonb({"accion": "actualizar", "tarima": _para_hoja(tarima)}),),
                 )
     return corregidas
 
@@ -799,10 +810,11 @@ def anular_tarima(folio):
                WHERE folio = %s AND estado = 'OK'""",
             (folio,),
         ).rowcount
-        if cambio and config.SHEETS_URL:
+        if cambio and sheets.activo():
+            tarima = _formatear(con.execute(_SELECT_TARIMA + " WHERE t.folio = %s", (folio,)).fetchone())
             con.execute(
                 "INSERT INTO sheets_pendientes (mensaje) VALUES (%s)",
-                (Jsonb({"accion": "anular", "folio": folio}),),
+                (Jsonb({"accion": "anular", "folio": folio, "tarima": _para_hoja(tarima)}),),
             )
     return cambio > 0
 
@@ -1221,3 +1233,31 @@ def datos_graficas(dias=14, linea_codigo=None):
         "calidad": [dict(f) for f in calidad],
         "fallas": [dict(f) for f in fallas],
     }
+
+
+def mandar_dia_a_hoja(fecha):
+    """Pone en la cola de Google Sheets todas las tarimas de un día de producción
+    (sirve para llenar la hoja de prueba). El script no repite una tarima que ya tiene."""
+    with db.conectar() as con:
+        filas = con.execute(_SELECT_TARIMA + " WHERE t.fecha_turno = %s ORDER BY t.fecha_hora, t.id",
+                            (fecha,)).fetchall()
+        for f in filas:
+            t = _formatear(f)
+            con.execute("INSERT INTO sheets_pendientes (mensaje) VALUES (%s)",
+                        (Jsonb({"accion": "actualizar" if t["estado"] == "OK" else "anular",
+                                "folio": t["folio"], "tarima": _para_hoja(t)}),))
+    return len(filas)
+
+
+def productos_para_hoja():
+    """Productos activos con su código SAP y las líneas donde se corren (para «Probar»)."""
+    with db.conectar() as con:
+        filas = con.execute(
+            """SELECT p.codigo_sap, p.nombre, p.descripcion,
+                      coalesce(string_agg(l.codigo, ',' ORDER BY l.codigo), '') AS lineas
+               FROM presentaciones p
+               LEFT JOIN linea_presentacion lp ON lp.presentacion_id = p.id
+               LEFT JOIN lineas l ON l.id = lp.linea_id
+               WHERE p.activa GROUP BY p.id ORDER BY p.nombre""").fetchall()
+    return [{"sap": f["codigo_sap"], "nombre": f["nombre"], "descripcion": f["descripcion"],
+             "lineas": f["lineas"]} for f in filas]

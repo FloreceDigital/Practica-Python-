@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block titulo %}Control de producción{% endblock %}
+{% block barra %}<h1>Control de producción (Google Sheets)</h1>{% endblock %}
+{% block contenido %}
+  {% if error %}<p class="aviso aviso-alerta" role="alert">{{ error }}</p>{% endif %}
+  {% if aviso %}<p class="aviso">{{ aviso }}</p>{% endif %}
+  <p class="ayuda">Cada tarima que registra el montacargas se escribe sola en la pestaña de su producto,
+    como si la hubieran llenado en el formulario. Las correcciones actualizan su mismo renglón y las anuladas
+    se pintan de rojo. <b>Primero conéctala a una copia de prueba</b>; cuando todo esté bien, cambia aquí
+    la URL por la del Control de producción real.
+    Instrucciones del script: archivo <b>instalacion/control_produccion_apps_script.gs</b>.</p>
+
+  <div class="kpis">
+    <div class="kpi"><span class="kpi-lbl">Estado</span>
+      <span class="kpi-num" style="font-size:1.5rem">{% if not conf.url %}Sin conectar{% elif est.ultimo_error %}⚠️ Con error{% else %}✅ Conectado{% endif %}</span>
+      <span class="kpi-sub">{% if est.ultimo_ok %}Último envío: {{ est.ultimo_ok.strftime("%d/%m %H:%M:%S") }}{% else %}Aún no envía nada desde que arrancó la app{% endif %}</span></div>
+    <div class="kpi"><span class="kpi-lbl">Por subir</span>
+      <span class="kpi-num">{{ pendientes }}</span>
+      <span class="kpi-sub">{{ "Todo al día" if not pendientes else "Se reintenta cada minuto" }}</span></div>
+  </div>
+  {% if est.ultimo_error %}<p class="aviso aviso-alerta">Último error ({{ est.error_en.strftime("%H:%M:%S") if est.error_en }}): {{ est.ultimo_error }}</p>{% endif %}
+
+  <h2>Conexión</h2>
+  <form class="formulario" method="post" autocomplete="off">
+    <input type="hidden" name="accion" value="guardar">
+    <label>URL de la aplicación web (Apps Script de la hoja)
+      <input name="url" value="{{ conf.url }}" placeholder="https://script.google.com/macros/s/…/exec"></label>
+    <label>Clave (la misma que pusiste en CLAVE dentro del script)
+      <input name="clave" value="{{ conf.clave }}" autocapitalize="none" autocomplete="off"></label>
+    <button type="submit">Guardar y probar</button>
+  </form>
+  <p class="nota">Para dejar de mandar a la hoja, borra la URL y guarda. Las tarimas se siguen registrando en la app.</p>
+
+  {% if conf.url %}
+  <h2>Pruebas</h2>
+  <div class="acciones-fila" style="flex-wrap: wrap; gap: 12px">
+    <form method="post"><input type="hidden" name="accion" value="probar"><button class="boton" type="submit">Revisar pestañas y columnas</button></form>
+    <form method="post"><input type="hidden" name="accion" value="reintentar"><button class="boton" type="submit">Mandar lo pendiente ahora</button></form>
+    <form method="post" class="acciones-fila" style="gap: 8px">
+      <input type="hidden" name="accion" value="dia">
+      <label style="margin:0">Mandar todas las tarimas del día <input type="date" name="fecha" value="{{ hoy }}" required></label>
+      <button class="boton" type="submit">Mandar</button></form>
+  </div>
+  <p class="nota">«Mandar todas las tarimas del día» sirve para llenar la hoja de prueba con lo que ya se registró.
+    No se repiten: si una tarima ya está en la hoja, solo se actualiza.</p>
+  {% endif %}
+
+  {% if prueba %}
+    <h2>Dónde cae cada producto en «{{ prueba.hoja }}»</h2>
+    <div class="tabla-envoltura"><table>
+      <thead><tr><th>Producto</th><th>SAP</th><th>Línea</th><th>Pestaña</th><th>Columnas que llena la app</th></tr></thead>
+      <tbody>
+        {% for p in prueba.productos %}{% for d in p.destinos %}
+          <tr><td>{{ p.nombre }}</td><td>{{ p.sap or "—" }}</td><td>{{ d.linea or "—" }}</td>
+            <td>{% if d.pestana %}<b>{{ d.pestana }}</b>{% else %}<span class="chip chip-esp">● App - sin pestaña</span>{% endif %}</td>
+            <td class="nota">{{ d.columnas|map("replace", "_", " ")|join(", ") if d.columnas else "Se guarda en «App - sin pestaña» con todas las columnas" }}</td></tr>
+        {% endfor %}{% endfor %}
+      </tbody>
+    </table></div>
+    <p class="nota">«Sin pestaña» quiere decir que no hay una pestaña con ese código SAP, o que su primer renglón no tiene
+      los encabezados (Shift, Weight…), o que la pestaña se importa de otra hoja. Esas tarimas no se pierden:
+      van a la pestaña «App - sin pestaña».</p>
+  {% endif %}
+{% endblock %}

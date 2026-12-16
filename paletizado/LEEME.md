@@ -120,20 +120,22 @@ En `/admin`, al editar cada línea, se captura la IP de su impresora de etiqueta
 - **Con IP**: la etiqueta sale directo, sin ventanas.
 - **Sin IP**: la tablet abre la etiqueta (4×6") y se imprime con cualquier impresora.
 
-## Google Sheets (opcional)
-Cada tarima se manda también a una hoja de Google Sheets. Se configura una sola vez:
+## Control de producción en Google Sheets (opcional)
+Cada tarima se escribe sola en la pestaña de su producto del Control de producción, como si la
+hubieran llenado en el formulario. La pestaña se busca por el código SAP de su nombre (la Línea 6 va a
+«DP LINE 6") y cada columna se llena por su encabezado. Las correcciones actualizan su mismo renglón y
+las anuladas se pintan de rojo. Se agrega una columna «Folio app» al final de cada pestaña.
 
-1. Abre la hoja de Google Sheets donde quieren las tarimas.
-2. Menú **Extensiones → Apps Script**. Borra lo que haya y pega el contenido de `apps_script.gs`.
-3. En la línea `const CLAVE = "cambia-esta-clave";` pon una palabra secreta.
-4. **Implementar → Nueva implementación → Aplicación web**: ejecutar como **Yo**, acceso **Cualquier usuario**.
-5. Copia la URL que termina en `/exec` y configúrala:
-   ```bash
-   export SHEETS_URL="https://script.google.com/macros/s/XXXX/exec"
-   export SHEETS_CLAVE="la-misma-palabra-secreta"
-   ```
+**Primero en una copia de prueba**:
+1. Abre el Control de producción → **Archivo → Hacer una copia** (ponle «PRUEBA …»).
+2. En la copia: **Extensiones → Apps Script**. Pega el contenido de `instalacion/control_produccion_apps_script.gs`.
+3. Cambia `const CLAVE = 'cambia-esta-clave';` por una palabra secreta.
+4. **Implementar → Nueva implementación → Aplicación web**: ejecutar como **Yo**, acceso **Cualquier persona**.
+5. En la app: **Administración → Control de producción**: pega la URL (termina en `/exec`) y la clave.
+   «Revisar pestañas y columnas» muestra en qué pestaña cae cada producto.
 
-Las tarimas llegan a la pestaña **Tarimas** (se crea sola); las anuladas se marcan en rojo; nunca se duplica un folio.
+Cuando todo esté bien, se repite en la hoja real y solo se cambia la URL en Administración.
+Las líneas que usen la app deben dejar de llenar el formulario (si no, cada tarima sale dos veces).
 
 **Si se cae el internet**: la etiqueta se imprime igual y la tarima queda en PostgreSQL. Los envíos pendientes
 se guardan en la tabla `sheets_pendientes` y se suben solos cuando regresa la conexión (se revisa cada minuto).

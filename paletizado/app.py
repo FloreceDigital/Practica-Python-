@@ -1021,6 +1021,38 @@ def admin_laboratorio():
 
 
 
+
+@app.route("/admin/control", methods=["GET", "POST"])
+def admin_control():
+    """Enlace con el Control de producción (Google Sheets): cada tarima se escribe en su pestaña."""
+    error = aviso = ""
+    prueba = None
+    accion = request.form.get("accion", "")
+    if request.method == "POST":
+        try:
+            if accion == "guardar":
+                sheets.guardar_configuracion(request.form.get("url"), request.form.get("clave"))
+                aviso = "Guardado. Se dejó de mandar a la hoja." if not sheets.activo() else "Guardado."
+            if accion in ("guardar", "probar") and sheets.activo():
+                prueba = sheets.probar(registro.productos_para_hoja())
+                aviso = "La hoja respondió bien. Abajo está dónde cae cada producto."
+            elif accion == "reintentar":
+                sheets.vaciar_cola()
+                aviso = "Listo. Revisa abajo si quedó algo por subir."
+            elif accion == "dia":
+                fecha = date.fromisoformat(request.form.get("fecha", ""))
+                n = registro.mandar_dia_a_hoja(fecha)
+                sheets.avisar()
+                aviso = f"Se mandaron {n} tarimas del {fecha:%d/%m/%Y} a la cola. Se suben en unos segundos."
+        except ValueError as e:
+            error = str(e) or "Dato no válido."
+        except RuntimeError as e:
+            error = f"La hoja no respondió bien: {e}"
+    return render_template("admin_control.html", conf=sheets.configuracion(), est=sheets.estado(),
+                           pendientes=sheets.pendientes(), prueba=prueba, error=error, aviso=aviso,
+                           hoy=registro.dia_produccion(datetime.now()).isoformat())
+
+
 if __name__ == "__main__":
     sheets.iniciar_reintentos()
     laboratorio.iniciar()
