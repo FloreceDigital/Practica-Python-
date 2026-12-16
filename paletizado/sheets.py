@@ -74,6 +74,27 @@ def estado():
 
 # --- Envío ----------------------------------------------------------------------
 
+def explicar_html(texto):
+    """Google contestó con una página web en lugar de datos. Dice por qué, en español."""
+    import html as _html
+    import re as _re
+    minus = texto.lower()
+    if "servicelogin" in minus or "accounts.google.com/v3/signin" in minus or "<title>sign in" in minus \
+            or "iniciar sesión - cuentas de google" in minus:
+        return ("Google pidió iniciar sesión. En Apps Script, en la implementación, "
+                "«Usuarios con acceso» debe ser «Cualquiera». Si ya lo está, puede que la empresa "
+                "no permita apps web públicas: pregúntale a Sistemas.")
+    # Página de error del propio script (por ejemplo, una falla en una línea del código)
+    limpio = _re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>", " ", texto)
+    limpio = _html.unescape(_re.sub(r"<[^>]+>", " ", limpio))
+    limpio = _re.sub(r"\s+", " ", limpio).strip()
+    for patron in (r"((?:Error|Excepción|Exception|TypeError|ReferenceError|SyntaxError)[^.]{0,200}\.?[^.]{0,120})",):
+        m = _re.search(patron, limpio)
+        if m:
+            return "El script de la hoja falló: " + m.group(1).strip()[:300]
+    return "Google respondió con una página en lugar de datos: " + (limpio[:250] or "(vacía)")
+
+
 def _pedir(mensaje, timeout=30):
     """Manda un mensaje al Apps Script y regresa su respuesta (diccionario).
     Lanza RuntimeError con una explicación en español si algo sale mal."""
@@ -90,8 +111,7 @@ def _pedir(mensaje, timeout=30):
     except OSError as e:
         raise RuntimeError(f"Sin conexión con Google ({e}).") from e
     if texto.lstrip().startswith("<"):
-        raise RuntimeError("Google pidió iniciar sesión. En Apps Script, en la implementación, "
-                           "«Quién tiene acceso» debe ser «Cualquier persona».")
+        raise RuntimeError(explicar_html(texto))
     try:
         resultado = json.loads(texto)
     except ValueError as e:
