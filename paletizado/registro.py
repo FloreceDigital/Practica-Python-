@@ -34,7 +34,7 @@ ENCABEZADOS = [
     ("montacarguista", "Forklift Operator"),
     ("supervisor", "Shift Supervisor"),
     ("operador_fin_linea", "End line operator"),
-    ("estibadores", "Estibador"),
+    ("estibadores", "Auxiliares"),
     ("comentarios", "Comentarios"),
     ("correcciones", "Correcciones"),
     ("hora", "Hora"),
@@ -60,7 +60,7 @@ ROLES = {
     "montacargas": "Montacargas (Forklift Operator)",
     "operador": "Operador de producción",
     "supervisor": "Supervisor de turno",
-    "estibador": "Estibador",
+    "estibador": "Auxiliar",
 }
 # Si alguien tiene varios puestos, el principal (para ordenar la lista) es el más alto
 ORDEN_PUESTOS = ("supervisor", "operador", "montacargas", "estibador")

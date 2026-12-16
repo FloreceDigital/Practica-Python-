@@ -56,7 +56,7 @@
               <select name="operador_fin_linea">{{ opciones(operadores, l.operador_fin_linea) }}</select></label>
           {% endif %}
           <div class="sup-auxiliares">
-            <span class="nota">Auxiliares (estibadores)</span>
+            <span class="nota">Auxiliares</span>
             {% set n_aux = [t.estibadores|length + 1, 2]|max %}
             {% for i in range(n_aux) %}
               <select name="estibadores" aria-label="Auxiliar {{ i + 1 }}">{{ opciones(estibadores, t.estibadores[i] if i < t.estibadores|length else "") }}</select>
