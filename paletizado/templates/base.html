@@ -24,7 +24,8 @@
               <a href="/menu">Códigos QR para las tabletas</a>{% endif %}
           </div>
         </details>
-        <a class="cambiar salir" href="/salir">Salir</a></span>
+        <a class="cambiar salir" href="/salir"
+           onclick="return confirm({{ ('¿Salir de la app, ' ~ g.usuario.nombre.split(' ')[0] ~ '?\n\nTendrás que volver a escribir tu usuario y contraseña.')|tojson|forceescape }})">Salir</a></span>
     {% endif %}
   </header>
   {% if pestanas %}
