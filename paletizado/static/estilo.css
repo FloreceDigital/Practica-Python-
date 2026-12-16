@@ -516,3 +516,8 @@ main:has(.graficas) { max-width: 1280px; }
 #pantalla-completa { margin-top: 0; padding: 10px 16px; border-radius: 12px; font-size: 1rem; font-weight: 600; border-width: 1px; }
 .sup-auxiliares { display: flex; flex-direction: column; gap: 8px; }
 .sup-auxiliares .mas-aux { align-self: flex-start; padding: 4px 0; }
+
+/* Bitácora de entradas por puesto */
+details.acceso-grupo { margin-top: 12px; }
+details.acceso-grupo > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+details.acceso-grupo > summary .nota { font-weight: 400; font-size: .95rem; }

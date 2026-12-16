@@ -192,6 +192,32 @@ def cambiar_mi_clave(persona_id, actual, nueva):
                     (generate_password_hash(nueva), persona_id))
 
 
+def cerrar_turno(clave):
+    """El supervisor cerró el turno: las sesiones abiertas en ese turno terminan
+    (quien vuelva a entrar después del cierre ya no se saca)."""
+    if not clave:
+        return
+    with db.conectar() as con:
+        con.execute(
+            """INSERT INTO ajustes (clave, valor) VALUES (%s, %s)
+               ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor""",
+            (f"turno_cerrado:{clave}", str(time.time())),
+        )
+        # Solo se guardan los cierres de los últimos días
+        con.execute("""DELETE FROM ajustes WHERE clave LIKE 'turno_cerrado:%%'
+                       AND valor::float < %s""", (time.time() - 3 * 86400,))
+
+
+def turno_cerrado(clave, desde):
+    """¿Esta sesión (abierta en el turno «clave» a la hora «desde») ya quedó cerrada?"""
+    if not clave:
+        return False
+    with db.conectar() as con:
+        fila = con.execute("SELECT valor FROM ajustes WHERE clave = %s",
+                           (f"turno_cerrado:{clave}",)).fetchone()
+    return fila is not None and float(desde or 0) < float(fila["valor"])
+
+
 def clave_turno():
     return registro.clave_turno()
 
@@ -204,7 +230,38 @@ EVENTOS = {
     "vencida": "Sesión cerrada",
     "fallido": "Contraseña incorrecta",
     "reinicio": "Borró los datos de prueba",
+    "cierre": "Cerró el turno",
 }
+
+GRUPOS_ACCESO = (
+    ("supervisor", "Supervisores"),
+    ("operador", "Operadores"),
+    ("montacargas", "Montacargas"),
+    ("admin", "Administración"),
+    ("", "Usuario no reconocido"),
+)
+
+
+def accesos_por_puesto(filas):
+    """Separa la bitácora por puesto. En cada grupo dice quién sigue dentro
+    (su último movimiento en esas fechas fue entrar)."""
+    grupos = {clave: [] for clave, _ in GRUPOS_ACCESO}
+    for f in filas:
+        grupos.get(f["rol"] or "", grupos[""]).append(f)
+    resultado = []
+    for clave, titulo in GRUPOS_ACCESO:
+        lista = grupos[clave]
+        if not lista:
+            continue
+        ultimo = {}
+        for f in lista:  # vienen de la más nueva a la más vieja
+            quien = f["nombre"] or f["usuario"]
+            if f["evento"] in ("entrada", "salida", "vencida", "cierre"):
+                ultimo.setdefault(quien, f["evento"])
+        dentro = sorted(q for q, e in ultimo.items() if e == "entrada")
+        resultado.append({"clave": clave, "titulo": titulo, "filas": lista, "dentro": dentro,
+                          "fallidos": sum(1 for f in lista if f["evento"] == "fallido")})
+    return resultado
 
 
 def equipo_de(agente):

@@ -85,9 +85,10 @@ AREA = {
     "descargar_excel": ("operador", "supervisor"),
 }
 SESION_ADMIN_HORAS = 12
-# Minutos sin usar la app (sin tocar nada) para que vuelva a pedir usuario y contraseña.
-# Las consultas automáticas de la pantalla (tablero, conteos) no cuentan como uso.
-INACTIVIDAD_MINUTOS = 20
+# La sesión dura hasta que la persona toca «Salir» o el supervisor cierra el turno.
+# Por seguridad, si nadie cierra el turno, se termina sola después de estas horas.
+SESION_MAX_HORAS = 24
+app.permanent_session_lifetime = timedelta(hours=SESION_MAX_HORAS)
 
 
 # --- Navegación: las mismas pestañas arriba en todas las pantallas de cada puesto ---
@@ -171,19 +172,19 @@ def control_de_acceso():
     motivo = ""
     if not u:
         motivo = "sin sesión"
-    elif ahora - u.get("visto", u.get("desde", 0)) > INACTIVIDAD_MINUTOS * 60:
-        motivo = f"{INACTIVIDAD_MINUTOS} min sin usar la app"
-    elif u["rol"] != "admin" and u.get("turno") != registro.clave_turno():
-        motivo = "cambió el turno"
     elif u["rol"] == "admin" and ahora - u.get("desde", 0) > SESION_ADMIN_HORAS * 3600:
         motivo = f"más de {SESION_ADMIN_HORAS} horas"
+    elif ahora - u.get("desde", 0) > SESION_MAX_HORAS * 3600:
+        motivo = f"más de {SESION_MAX_HORAS} horas sin cerrar el turno"
+    elif u["rol"] != "admin" and auth.turno_cerrado(u.get("turno"), u.get("desde")):
+        motivo = "el supervisor cerró el turno"
     elif not auth.sigue_activa(u["id"], auth.puestos_de_sesion(u), u.get("nombre")):
         motivo = "cambiaron su usuario"
     if motivo:
         if u:
             auth.registrar_acceso("vencida", u, u.get("usuario", ""), motivo,
                                   request.remote_addr, request.user_agent.string)
-        aviso = "inactivo" if "sin usar" in motivo else ("turno" if u else "")
+        aviso = "turno" if u else ""
         session.clear()
         if request.path.startswith("/api/"):
             return jsonify(error="Tu sesión terminó. Vuelve a entrar con tu usuario."), 401
@@ -247,6 +248,7 @@ def entrar():
                                       request.remote_addr, request.user_agent.string)
         else:
             session.clear()
+            session.permanent = True  # no se pierde al cerrar el navegador de la tablet
             ahora = time.time()
             session["u"] = {**persona, "usuario": escrito.lower(), "turno": registro.clave_turno(),
                             "desde": ahora, "visto": ahora}
@@ -261,8 +263,7 @@ def entrar():
                 return redirect(url_for("elegir_puesto"))
             return redirect(inicio_de(persona["rol"]))
     aviso = {
-        "turno": "Tu sesión terminó (cambió el turno o cambiaron tu usuario). Vuelve a entrar.",
-        "inactivo": f"Se cerró tu sesión por {INACTIVIDAD_MINUTOS} minutos sin usar la app. Vuelve a entrar.",
+        "turno": "Tu sesión terminó (el supervisor cerró el turno o cambiaron tu usuario). Vuelve a entrar.",
     }.get(request.args.get("aviso"), "")
     return render_template("entrar.html", siguiente=siguiente, error=error, aviso=aviso,
                            usuario=request.form.get("usuario", ""))
@@ -369,7 +370,8 @@ def accesos():
         desde = hasta = hoy
     texto = request.args.get("q", "").strip()[:40]
     filas = auth.accesos(desde, hasta, texto)
-    return render_template("accesos.html", filas=filas, desde=desde, hasta=hasta, q=texto,
+    return render_template("accesos.html", filas=filas, grupos=auth.accesos_por_puesto(filas),
+                           desde=desde, hasta=hasta, q=texto,
                            eventos=auth.EVENTOS, volver=inicio_de(g.usuario["rol"]))
 
 
@@ -632,6 +634,12 @@ def api_checklist():
         )
     except checklists.ErrorChecklist as error:
         return jsonify(error=str(error)), 400
+    # El supervisor cierra el turno: se cierran las sesiones de todos los de ese turno
+    if rol == "supervisor" and str(datos.get("tipo", "")) == "cierre":
+        auth.cerrar_turno(g.usuario.get("turno"))
+        auth.registrar_acceso("cierre", g.usuario, g.usuario.get("usuario", ""),
+                              "Se cerraron las sesiones de todo el turno",
+                              request.remote_addr, request.user_agent.string)
     return jsonify(ok=True, id=checklist_id)
 
 

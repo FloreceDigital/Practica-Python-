@@ -108,7 +108,13 @@ def _pedir(mensaje, timeout=30):
             texto = respuesta.read().decode("utf-8", "replace")
     except urllib.error.HTTPError as e:
         raise RuntimeError(f"Google respondió con error {e.code}. Revisa que la implementación esté publicada.") from e
+    except TimeoutError as e:
+        raise RuntimeError(f"La hoja tardó más de {timeout} segundos en contestar. Vuelve a intentar: "
+                           "la primera vez Google tarda más.") from e
     except OSError as e:
+        if "timed out" in str(e):
+            raise RuntimeError(f"La hoja tardó más de {timeout} segundos en contestar. Vuelve a intentar: "
+                               "la primera vez Google tarda más.") from e
         raise RuntimeError(f"Sin conexión con Google ({e}).") from e
     if texto.lstrip().startswith("<"):
         raise RuntimeError(explicar_html(texto))
@@ -185,4 +191,4 @@ def iniciar_reintentos(cada_segundos=60):
 def probar(productos):
     """Pregunta al script en qué pestaña caería cada producto y qué columnas llenaría.
     productos: lista de {"sap", "nombre", "linea"}."""
-    return _pedir({"accion": "probar", "productos": productos}, timeout=60)
+    return _pedir({"accion": "probar", "productos": productos}, timeout=180)

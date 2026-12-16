@@ -4,8 +4,8 @@
   <h1>Entradas a la app</h1>
 {% endblock %}
 {% block contenido %}
-  <p class="nota">Quién entró, a qué hora y desde qué equipo. La sesión se cierra sola al cambiar el turno
-    o tras unos minutos sin usar la app.</p>
+  <p class="nota">Quién entró, a qué hora y desde qué equipo, separado por puesto. La sesión dura hasta que
+    la persona toca «Salir» o el supervisor cierra el turno.</p>
   <form class="filtros" method="get">
     <label>Desde <input type="date" name="desde" value="{{ desde }}"></label>
     <label>Hasta <input type="date" name="hasta" value="{{ hasta }}"></label>
@@ -14,27 +14,37 @@
   </form>
 
   {% if filas %}
-    <p class="nota">{{ filas|length }} registro{{ "s" if filas|length != 1 }}{% if filas|length >= 1000 %} (se muestran los 1,000 más nuevos){% endif %}.</p>
-    <div class="tabla-envoltura">
-    <table>
-      <thead><tr><th>Fecha y hora</th><th>Persona</th><th>Usuario</th><th>Puesto</th><th>Qué pasó</th><th>Equipo</th></tr></thead>
-      <tbody>
-        {% for f in filas %}
-          <tr>
-            <td>{{ f.fecha.strftime("%d/%m/%Y") }} {{ f.fecha.strftime("%H:%M:%S")|hora12 }}</td>
-            <td>{{ f.nombre or "—" }}</td>
-            <td>{{ f.usuario }}</td>
-            <td>{{ f.rol|capitalize if f.rol else "—" }}</td>
-            <td>
-              <span class="chip {{ {'entrada': 'chip-ok', 'fallido': 'chip-cerrada', 'reinicio': 'chip-esp'}.get(f.evento, 'chip-sin') }}">{{ eventos.get(f.evento, f.evento) }}</span>
-              {% if f.detalle %}<div class="nota">{{ f.detalle }}</div>{% endif %}
-            </td>
-            <td>{{ f.equipo }}<div class="nota">{{ f.ip }}</div></td>
-          </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-    </div>
+    <p class="nota">{{ filas|length }} registro{{ "s" if filas|length != 1 }}{% if filas|length >= 1000 %} (se muestran los 1,000 más nuevos){% endif %}. Toca un puesto para ver el detalle.</p>
+    {% for g in grupos %}
+    <details class="plegable acceso-grupo"{% if q %} open{% endif %}>
+      <summary>
+        <b>{{ g.titulo }}</b>
+        <span class="nota">{{ g.filas|length }} registro{{ "s" if g.filas|length != 1 }}</span>
+        {% if g.dentro %}<span class="chip chip-ok">{{ g.dentro|length }} dentro ahora</span>{% endif %}
+        {% if g.fallidos %}<span class="chip chip-cerrada">{{ g.fallidos }} contraseña{{ "s" if g.fallidos != 1 }} incorrecta{{ "s" if g.fallidos != 1 }}</span>{% endif %}
+      </summary>
+      {% if g.dentro %}<p class="nota">Con sesión abierta: <b>{{ g.dentro|join(", ") }}</b></p>{% endif %}
+      <div class="tabla-envoltura">
+      <table>
+        <thead><tr><th>Fecha y hora</th><th>Persona</th><th>Usuario</th><th>Qué pasó</th><th>Equipo</th></tr></thead>
+        <tbody>
+          {% for f in g.filas %}
+            <tr>
+              <td>{{ f.fecha.strftime("%d/%m/%Y") }} {{ f.fecha.strftime("%H:%M:%S")|hora12 }}</td>
+              <td>{{ f.nombre or "—" }}</td>
+              <td>{{ f.usuario }}</td>
+              <td>
+                <span class="chip {{ {'entrada': 'chip-ok', 'fallido': 'chip-cerrada', 'reinicio': 'chip-esp', 'cierre': 'chip-esp'}.get(f.evento, 'chip-sin') }}">{{ eventos.get(f.evento, f.evento) }}</span>
+                {% if f.detalle %}<div class="nota">{{ f.detalle }}</div>{% endif %}
+              </td>
+              <td>{{ f.equipo }}<div class="nota">{{ f.ip }}</div></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      </div>
+    </details>
+    {% endfor %}
   {% else %}
     <p class="aviso">No hay entradas en esas fechas.</p>
   {% endif %}

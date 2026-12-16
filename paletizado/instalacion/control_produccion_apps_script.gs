@@ -85,8 +85,22 @@ function normalizar(texto) {
     .replace(/[:.]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
+// Lo que ya se leyó en esta ejecución (leer la hoja de Google es lo lento)
+const _columnas = {};
+let _hojas = null;
+function hojasDe(libro) {
+  if (!_hojas) _hojas = libro.getSheets();
+  return _hojas;
+}
+
 /** Columnas de una pestaña: {dato: número de columna}. null si no se reconoce como pestaña de tarimas. */
 function columnasDe(hoja) {
+  const id = hoja.getSheetId();
+  if (!(id in _columnas)) _columnas[id] = leerColumnas(hoja);
+  return _columnas[id];
+}
+
+function leerColumnas(hoja) {
   const ultima = hoja.getLastColumn();
   if (ultima < 2) return null;
   if (hoja.getRange(1, 1).getFormula()) return null; // pestaña que se importa de otra hoja: no se escribe
@@ -106,7 +120,7 @@ function columnasDe(hoja) {
 }
 
 function pestanaPara(libro, tarima) {
-  const hojas = libro.getSheets();
+  const hojas = hojasDe(libro);
   const n = String(tarima.linea_codigo || '').replace(/\D/g, '');
   // La Línea 6 (recuperado) tiene su propia pestaña
   if (n === '6') {
@@ -126,6 +140,7 @@ function pestanaSin(libro) {
   let h = libro.getSheetByName(PESTANA_SIN);
   if (!h) {
     h = libro.insertSheet(PESTANA_SIN);
+    _hojas = null;
     h.appendRow(['Timestamp', 'Date', 'Shift', 'Product', 'Color', 'Lot No.', 'Finished Pallet No.',
       'Count of pieces per pallet', 'Weight (Lb)', 'Seal No.', 'Production Operator', 'Forklift Operator',
       'Shift Supervisor', 'Estibador', 'Observations', 'Lot Packaging Material / Bag film',
@@ -214,7 +229,7 @@ function anular(folio, t) {
   const libro = SpreadsheetApp.getActiveSpreadsheet();
   const candidatas = [];
   if (t) { const h = pestanaPara(libro, t); if (h) candidatas.push(h); }
-  libro.getSheets().forEach((h) => { if (candidatas.indexOf(h) === -1) candidatas.push(h); });
+  hojasDe(libro).forEach((h) => { if (candidatas.indexOf(h) === -1) candidatas.push(h); });
   for (const hoja of candidatas) {
     const mapa = columnasDe(hoja);
     if (!mapa || !mapa.folio) continue;
