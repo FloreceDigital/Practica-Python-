@@ -249,3 +249,8 @@ CREATE INDEX IF NOT EXISTS accesos_fecha_idx ON accesos (fecha);
 -- ---------------------------------------------------------------------------
 ALTER TABLE personas ADD COLUMN IF NOT EXISTS puestos TEXT[] NOT NULL DEFAULT '{}';
 UPDATE personas SET puestos = ARRAY[rol] WHERE cardinality(puestos) = 0;
+
+-- ---------------------------------------------------------------------------
+-- Versión 12: turno fijo de cada persona (NULL = cualquier turno / rota).
+-- Al supervisor le salen primero los de su turno.
+ALTER TABLE personas ADD COLUMN IF NOT EXISTS turno SMALLINT;

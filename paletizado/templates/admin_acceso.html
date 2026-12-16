@@ -15,8 +15,13 @@
         <label class="check"><input type="checkbox" name="puestos" value="{{ clave }}" {{ "checked" if clave in persona.puestos }}> {{ nombre }}</label>
       {% endfor %}
     </fieldset>
+    <label>Turno
+      <select name="turno">
+        <option value="" {{ "selected" if not persona.turno }}>Cualquier turno (rota)</option>
+        {% for n in (1, 2, 3) %}<option value="{{ n }}" {{ "selected" if persona.turno == n }}>Turno {{ n }}</option>{% endfor %}
+      </select></label>
     <p class="nota">Las tarimas que ya se registraron conservan el nombre anterior.</p>
-    <button type="submit">Guardar nombre y puestos</button>
+    <button type="submit">Guardar nombre, puestos y turno</button>
   </form>
   <h2>Usuario y contraseña</h2>
   {% if persona.puestos == ["estibador"] %}

@@ -666,8 +666,9 @@ def supervisor():
         nombre=nombre,
         tarjetas=tarjetas,
         turno=turno,
-        operadores=[p["nombre"] for p in registro.personas("operador")],
-        estibadores=[p["nombre"] for p in registro.personas("estibador")],
+        turno_n=turno,
+        operadores=registro.nombres_por_turno("operador", turno),
+        estibadores=registro.nombres_por_turno("estibador", turno),
         montacargas=checklists.personas_activas("montacargas"),
         checklists_turno=checklists.del_turno(),
         guardada=request.args.get("guardada", ""),
@@ -855,7 +856,7 @@ def admin_personas():
             # Se pueden pegar varios nombres, uno por renglón
             for nombre in request.form.get("nombres", "").splitlines():
                 if nombre.strip():
-                    registro.agregar_persona(nombre, request.form.get("rol", ""))
+                    registro.agregar_persona(nombre, request.form.get("rol", ""), request.form.get("turno"))
         except ValueError as error:
             return redirect(url_for("admin_personas", mensaje=str(error)))
         return redirect(url_for("admin_personas", mensaje="Personal guardado"))
@@ -876,7 +877,8 @@ def admin_persona_acceso(persona_id):
     if request.method == "POST":
         try:
             if request.form.get("datos") == "1":
-                registro.editar_persona(persona_id, request.form.get("nombre", ""), request.form.getlist("puestos"))
+                registro.editar_persona(persona_id, request.form.get("nombre", ""), request.form.getlist("puestos"),
+                                        request.form.get("turno"))
                 return redirect(url_for("admin_persona_acceso", persona_id=persona_id, aviso="Datos guardados"))
             if request.form.get("unir"):
                 dejar, quitar = registro.unir_personas(persona_id, int(request.form["unir"]))

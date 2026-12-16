@@ -514,3 +514,5 @@ main:has(.graficas) { max-width: 1280px; }
 .fallas .barrita { width: 90px; margin: 0; } .fallas .barrita i { background: var(--rojo); }
 @media (max-width: 560px) { .graf-fila { grid-template-columns: 1fr; } #pantalla-completa { margin-left: 0; } }
 #pantalla-completa { margin-top: 0; padding: 10px 16px; border-radius: 12px; font-size: 1rem; font-weight: 600; border-width: 1px; }
+.sup-auxiliares { display: flex; flex-direction: column; gap: 8px; }
+.sup-auxiliares .mas-aux { align-self: flex-start; padding: 4px 0; }

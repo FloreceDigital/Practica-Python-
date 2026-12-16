@@ -4,6 +4,13 @@
   <h1>Supervisor</h1>
   <span class="dato">Turno <b>{{ turno }}</b></span>
 {% endblock %}
+{% macro opciones(grupos, actual) %}
+  <option value="">— Escoge —</option>
+  {% set del_turno, otros = grupos %}
+  {% if actual and actual not in del_turno and actual not in otros %}<option selected>{{ actual }}</option>{% endif %}
+  <optgroup label="Turno {{ turno_n }}">{% for n in del_turno %}<option {{ "selected" if n == actual }}>{{ n }}</option>{% endfor %}</optgroup>
+  {% if otros %}<optgroup label="Otros turnos">{% for n in otros %}<option {{ "selected" if n == actual }}>{{ n }}</option>{% endfor %}</optgroup>{% endif %}
+{% endmacro %}
 {% block contenido %}
   {% if error %}<p class="aviso aviso-alerta">{{ error }}</p>{% endif %}
   {% set asignadas = tarjetas|selectattr("asignada")|list|length %}
@@ -43,22 +50,18 @@
               {% endfor %}
             </select></label>
           <label>Operador de la línea
-            <input name="operador" value="{{ l.operador_produccion }}" list="lista-operadores" autocomplete="off"></label>
+            <select name="operador">{{ opciones(operadores, l.operador_produccion) }}</select></label>
           {% if t.usa_tote %}
             <label>End line operator (totes)
-              <input name="operador_fin_linea" value="{{ l.operador_fin_linea }}" list="lista-operadores" autocomplete="off"></label>
+              <select name="operador_fin_linea">{{ opciones(operadores, l.operador_fin_linea) }}</select></label>
           {% endif %}
-          <div>
+          <div class="sup-auxiliares">
             <span class="nota">Auxiliares (estibadores)</span>
-            <div class="sup-aux">
-              {% for n in estibadores %}
-                <label class="check"><input type="checkbox" name="estibadores" value="{{ n }}" {{ "checked" if n in t.estibadores }}> {{ n }}</label>
-              {% endfor %}
-              {% for n in t.estibadores if n not in estibadores %}
-                <label class="check"><input type="checkbox" name="estibadores" value="{{ n }}" checked> {{ n }}</label>
-              {% endfor %}
-            </div>
-            <input name="estibadores" placeholder="Otros, separados por coma" autocomplete="off">
+            {% set n_aux = [t.estibadores|length + 1, 2]|max %}
+            {% for i in range(n_aux) %}
+              <select name="estibadores" aria-label="Auxiliar {{ i + 1 }}">{{ opciones(estibadores, t.estibadores[i] if i < t.estibadores|length else "") }}</select>
+            {% endfor %}
+            <button type="button" class="enlace mas-aux">+ Otro auxiliar</button>
           </div>
           <p class="sup-estado">Arranque de línea:
             {% if t.estado.estado == "abierta" %}<b>hecho por {{ t.estado.persona }}</b> a las {{ t.estado.hora.strftime("%H:%M") }}
@@ -72,7 +75,6 @@
       </form>
     {% endfor %}
   </div>
-  <datalist id="lista-operadores">{% for n in operadores %}<option value="{{ n }}">{% endfor %}</datalist>
 
   <h2>Montacargas con checklist en este turno</h2>
   <p>{% for n in montacargas %}<span class="chip chip-ok">{{ n }}</span> {% else %}<span class="nota">Ninguno todavía.</span>{% endfor %}</p>
@@ -84,4 +86,19 @@
       <p>Haz tu checklist de cierre de turno. Al terminarlo la app cierra tu sesión.</p></div>
     <a class="boton" href="{{ url_for('checklist', rol='supervisor', tipo='cierre', persona=nombre, volver='/') }}">Cierre de turno (checklist)</a>
   </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // «+ Otro auxiliar»: agrega otra lista desplegable vacía en esa línea
+  document.querySelectorAll(".mas-aux").forEach((b) => b.addEventListener("click", () => {
+    const listas = b.parentElement.querySelectorAll("select");
+    const nueva = listas[listas.length - 1].cloneNode(true);
+    nueva.value = "";
+    nueva.querySelectorAll("option").forEach((o) => o.removeAttribute("selected"));
+    nueva.setAttribute("aria-label", "Auxiliar " + (listas.length + 1));
+    b.before(nueva);
+    nueva.focus();
+  }));
+</script>
 {% endblock %}

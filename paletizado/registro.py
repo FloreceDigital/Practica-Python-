@@ -339,12 +339,22 @@ def personas(rol=None, solo_activas=True):
     filtro = ("WHERE " + " AND ".join(condiciones)) if condiciones else ""
     with db.conectar() as con:
         return con.execute(
-            f"SELECT * FROM personas {filtro} ORDER BY rol, nombre", params
+            f"SELECT * FROM personas {filtro} ORDER BY rol, turno NULLS LAST, nombre", params
         ).fetchall()
 
 
-def agregar_persona(nombre, rol):
+def _turno_valido(turno):
+    """'1', '2', '3' -> número; vacío o cualquier otra cosa -> None (cualquier turno)."""
+    try:
+        t = int(turno)
+    except (TypeError, ValueError):
+        return None
+    return t if t in (1, 2, 3) else None
+
+
+def agregar_persona(nombre, rol, turno=None):
     nombre = " ".join(nombre.split())
+    turno = _turno_valido(turno)
     if not nombre or rol not in ROLES:
         raise ValueError("Nombre o puesto no válido")
     with db.conectar() as con:
@@ -354,14 +364,15 @@ def agregar_persona(nombre, rol):
         ).fetchone()
         if existe:
             puestos = limpiar_puestos(list(existe["puestos"]) + [rol])
-            con.execute("UPDATE personas SET puestos = %s, rol = %s, activa = TRUE WHERE id = %s",
-                        (puestos, puesto_principal(puestos), existe["id"]))
+            con.execute("""UPDATE personas SET puestos = %s, rol = %s, activa = TRUE,
+                                   turno = coalesce(%s, turno) WHERE id = %s""",
+                        (puestos, puesto_principal(puestos), turno, existe["id"]))
         else:
-            con.execute("INSERT INTO personas (nombre, rol, puestos) VALUES (%s, %s, %s)",
-                        (nombre, rol, [rol]))
+            con.execute("INSERT INTO personas (nombre, rol, puestos, turno) VALUES (%s, %s, %s, %s)",
+                        (nombre, rol, [rol], turno))
 
 
-def editar_persona(persona_id, nombre, puestos):
+def editar_persona(persona_id, nombre, puestos, turno=None):
     """Cambia nombre y puestos. Las tarimas ya registradas conservan el nombre
     con el que se guardaron. Si solo queda de estibador, no entra a la app: pierde su usuario."""
     nombre = " ".join(nombre.split())
@@ -378,8 +389,8 @@ def editar_persona(persona_id, nombre, puestos):
         ).fetchone()
         if repetida:
             raise ValueError(f"Ya existe otra persona llamada {nombre}. Si es la misma, usa «Unir» abajo.")
-        con.execute("UPDATE personas SET nombre = %s, rol = %s, puestos = %s WHERE id = %s",
-                    (nombre, puesto_principal(puestos), puestos, persona_id))
+        con.execute("UPDATE personas SET nombre = %s, rol = %s, puestos = %s, turno = %s WHERE id = %s",
+                    (nombre, puesto_principal(puestos), puestos, _turno_valido(turno), persona_id))
         if puestos == ["estibador"]:
             con.execute("UPDATE personas SET usuario = NULL, clave_hash = '' WHERE id = %s", (persona_id,))
 
@@ -1261,3 +1272,11 @@ def productos_para_hoja():
                WHERE p.activa GROUP BY p.id ORDER BY p.nombre""").fetchall()
     return [{"sap": f["codigo_sap"], "nombre": f["nombre"], "descripcion": f["descripcion"],
              "lineas": f["lineas"]} for f in filas]
+
+
+def nombres_por_turno(rol, turno):
+    """Para las listas del supervisor: (los de ese turno o sin turno fijo, los de otros turnos)."""
+    del_turno, otros = [], []
+    for p in personas(rol):
+        (del_turno if p["turno"] in (None, turno) else otros).append(p["nombre"])
+    return sorted(del_turno, key=str.lower), sorted(otros, key=str.lower)
