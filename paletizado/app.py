@@ -20,6 +20,7 @@ import socket
 import time
 from datetime import date, datetime, timedelta
 
+from markupsafe import Markup
 from flask.sessions import SecureCookieSessionInterface
 from flask import (
     Flask, abort, g, jsonify, redirect, render_template, request, send_file, session, url_for,
@@ -133,6 +134,25 @@ def _activa(claves):
         if c == ep or (extra and c == f"{ep}:{extra}"):
             return True
     return False
+
+
+def cumplimiento_clase(pct):
+    """Color del cumplimiento de meta: verde 90 % o más, amarillo 60-89 %, rojo menos."""
+    if pct is None:
+        return ""
+    return "cumple-ok" if pct >= 90 else ("cumple-medio" if pct >= 60 else "cumple-bajo")
+
+
+# Color de cada turno en toda la app: 1 azul, 2 rojo, 3 verde
+@app.template_filter("turno_chip")
+def turno_chip(turno, texto=None):
+    n = str(turno or "").strip()
+    if n not in ("1", "2", "3"):
+        return Markup.escape(texto or n or "—")
+    return Markup('<span class="turno-chip t{0}">{1}</span>').format(n, texto or f"Turno {n}")
+
+
+app.jinja_env.globals["cumplimiento_clase"] = cumplimiento_clase
 
 
 @app.context_processor
@@ -562,8 +582,11 @@ def operador(codigo):
     turno, totales = registro.resumen_turno()
     presentaciones = registro.presentaciones_de_linea(linea["id"])
     activa = next((p for p in presentaciones if p["id"] == linea["presentacion_activa_id"]), None)
+    avance = registro.avance_meta(linea, activa, registro.tarimas_del_turno(linea["id"]), asignada)
     return render_template(
         "operador.html",
+        avance=avance,
+        hechas=registro.tarimas_del_turno(linea["id"]),
         linea=linea,
         asignada=asignada,
         estado=estado,
@@ -694,7 +717,7 @@ def supervisor_asignar(codigo):
     estibadores = [e for v in f.getlist("estibadores") for e in v.split(",")]
     try:
         registro.asignar_linea(codigo, presentacion, f.get("operador", ""), estibadores,
-                               nombre, f.get("operador_fin_linea", ""))
+                               nombre, f.get("operador_fin_linea", ""), f.get("meta", "0"))
     except registro.ErrorRegistro as error:
         return redirect(url_for("supervisor", error=f"{codigo}: {error}") + f"#{codigo}")
     return redirect(url_for("supervisor", guardada=codigo) + f"#{codigo}")

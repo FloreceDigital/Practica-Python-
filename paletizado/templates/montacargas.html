@@ -3,7 +3,7 @@
 {% block barra %}
   {# Pantalla del montacarguista: solo lo que necesita quien pone etiquetas #}
   <h1>{{ linea.nombre }}</h1>
-  <span class="dato">Turno {{ turno }}: <b>{{ total }}</b> tarimas</span>
+  <span class="dato">{{ turno|turno_chip }} <b>{{ total }}</b> tarimas</span>
 {% endblock %}
 {% block contenido %}
     {% macro tarjeta(p, activo) %}

@@ -4,6 +4,10 @@
   <div><span class="num">{{ tablero.montacargas|length }}</span><span class="et">Montacargas activos</span></div>
   <div><span class="num">{{ tablero.tarimas }}</span><span class="et">Tarimas del turno</span></div>
   <div><span class="num">{{ "{:,.0f}".format(tablero.libras) }}</span><span class="et">Libras</span></div>
+  {% if tablero.meta_pct is not none %}
+    <div class="{{ cumplimiento_clase(tablero.meta_pct) }}"><span class="num">{{ tablero.meta_pct }}<small>%</small></span>
+      <span class="et">Cumplimiento de meta · {{ tablero.meta_hecho }}/{{ tablero.meta }}</span></div>
+  {% endif %}
 </div>
 
 {% if lab %}
@@ -30,6 +34,15 @@
         <b>{{ l.tarimas }}</b> tarima{{ "" if l.tarimas == 1 else "s" }}
         {% if l.ultima %} · última {{ l.ultima }}{% if l.hace is not none %} ({{ "ahora" if l.hace < 1 else "hace " ~ l.hace ~ " min" }}){% endif %}{% endif %}
       </div>
+      {% if l.meta %}
+        <div class="tl-meta {{ cumplimiento_clase(l.pct) }}">
+          <div class="tl-meta-num"><b>{{ l.tarimas }}/{{ l.meta }}</b> {{ l.unidad_meta }} <span class="tl-meta-pct">{{ l.pct }}%</span></div>
+          <div class="barra-meta" role="progressbar" aria-valuenow="{{ l.pct }}" aria-valuemin="0" aria-valuemax="100"
+               aria-label="Cumplimiento de meta"><span style="width: {{ [l.pct, 100]|min }}%"></span></div>
+        </div>
+      {% elif l.producto %}
+        <div class="tl-dato tenue">Sin meta</div>
+      {% endif %}
       {% if l.montacarguista %}<div class="tl-dato tenue">Montacargas: {{ l.montacarguista }}</div>{% endif %}
     </div>
   {% endfor %}

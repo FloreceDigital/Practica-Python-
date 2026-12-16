@@ -2,7 +2,7 @@
 {% block titulo %}Registro de tarimas{% endblock %}
 {% block barra %}
   <h1>Registro de tarimas</h1>
-  <span class="dato">Turno <b>{{ turno }}</b></span>
+  <span class="dato">{{ turno|turno_chip }}</span>
 {% endblock %}
 {% block contenido %}
   <section id="tablero" aria-live="polite">{% include "_tablero.html" %}</section>

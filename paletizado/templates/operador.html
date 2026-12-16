@@ -36,6 +36,7 @@
     <div><span>Operador</span><b>{{ linea.operador_produccion or "—" }}</b></div>
     {% if activa and activa.unidad == "tote" %}<div><span>End line operator</span><b>{{ linea.operador_fin_linea or "—" }}</b></div>{% endif %}
     <div><span>Auxiliares</span><b>{{ linea.estibadores or "—" }}</b></div>
+    {% if avance.meta %}<div><span>Meta del turno</span><b>{{ hechas }}/{{ avance.meta }} {{ avance.unidad_meta }} · {{ avance.pct }}%</b></div>{% endif %}
     <div><span>Supervisor</span><b>{{ linea.supervisor or "—" }}</b></div>
     <div><span>Arranque de línea</span><b>{{ estado.persona }} · {{ estado.hora.strftime("%H:%M") }}</b></div>
   </div>
@@ -101,7 +102,7 @@
         <th>Toneladas métricas</th><th>Anuladas</th></tr></thead>
       <tbody>
         {% for r in turnos %}
-          <tr><td>{{ r.fecha }}</td><td>{{ r.turno }}</td><td><b>{{ r.tarimas }}</b></td><td>{{ r.incompletas }}</td>
+          <tr><td>{{ r.fecha }}</td><td>{{ r.turno|turno_chip(r.turno|string) }}</td><td><b>{{ r.tarimas }}</b></td><td>{{ r.incompletas }}</td>
             <td>{{ "{:,}".format(r.fardos) }}</td><td>{{ "{:,}".format(r.libras) }}</td>
             <td><b>{{ "{:,.2f}".format(r.ton_metricas) }}</b></td>
             <td>{{ r.anuladas }}</td></tr>

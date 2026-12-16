@@ -32,7 +32,7 @@
           <td>{% if t.estado == 'OK' %}<input type="checkbox" class="sel-tarima" value="{{ t.folio }}"
                 data-texto="{{ t.numero_pallet }} (turno {{ t.turno }})" aria-label="Seleccionar tarima {{ t.numero_pallet }}">{% endif %}</td>
           <td><b>{{ t.numero_pallet }}</b>{% if t.correcciones %} <span class="corregida" title="{{ t.correcciones }}">corregida</span>{% endif %}</td>{% if mostrar_linea %}<td>{{ t.linea }}</td>{% endif %}
-          <td>{{ t.fecha }}</td><td>{{ t.hora }}</td><td>{{ t.turno }}</td>
+          <td>{{ t.fecha }}</td><td>{{ t.hora }}</td><td>{{ t.turno|turno_chip(t.turno|string) }}</td>
           <td>{{ t.presentacion }}</td><td>{{ t.lote }}</td><td>{{ t.color }}</td><td>{{ t.fardos }}</td>
           <td>{{ "{:,}".format(t.libras) }}</td><td>{{ t.montacarguista }}</td>
           <td>{{ t.estado }}{% if t.completa == 'NO' %} · incompleta{% endif %}</td>

@@ -211,7 +211,7 @@ def clave_turno(momento=None):
     return f"{inicio_turno(momento):%Y-%m-%d}-{turno_actual(momento)}"
 
 
-def asignar_linea(codigo, presentacion_id, operador, estibadores, supervisor, operador_fin_linea=""):
+def asignar_linea(codigo, presentacion_id, operador, estibadores, supervisor, operador_fin_linea="", meta=0):
     """El supervisor fija en su turno qué producto corre la línea, quién la opera y
     qué auxiliares (estibadores) la apoyan. Sin presentacion_id la línea queda parada."""
     linea = linea_por_codigo(codigo)
@@ -226,10 +226,17 @@ def asignar_linea(codigo, presentacion_id, operador, estibadores, supervisor, op
     operador = " ".join(str(operador or "").split())[:100]
     if presentacion_id is not None and not operador:
         raise ErrorRegistro("Falta asignar el operador de la línea")
+    try:
+        meta = int(str(meta or "0").strip() or 0)
+    except ValueError:
+        raise ErrorRegistro("La meta tiene que ser un número entero") from None
+    if not 0 <= meta <= 9999:
+        raise ErrorRegistro("La meta tiene que estar entre 0 y 9999")
     with db.conectar() as con:
         con.execute(
             """UPDATE lineas SET presentacion_activa_id = %s, operador_produccion = %s,
-                   estibadores = %s, operador_fin_linea = %s, supervisor = %s, asignado_turno = %s
+                   estibadores = %s, operador_fin_linea = %s, supervisor = %s, asignado_turno = %s,
+                   meta_turno = %s
                WHERE codigo = %s""",
             (
                 presentacion_id,
@@ -238,6 +245,7 @@ def asignar_linea(codigo, presentacion_id, operador, estibadores, supervisor, op
                 " ".join(str(operador_fin_linea or "").split())[:100],
                 supervisor,
                 clave_turno(),
+                meta if presentacion_id is not None else 0,
                 codigo,
             ),
         )
@@ -861,6 +869,22 @@ def resumen_turno():
     return turno_actual(ahora), por_linea
 
 
+def avance_meta(linea, presentacion, hechas, asignada=True):
+    """Cumplimiento de la meta del turno de una línea: {meta, pct, unidad_meta}."""
+    meta = linea["meta_turno"] if asignada and presentacion else 0
+    unidad = "totes" if presentacion and presentacion["unidad"] == "tote" else "tarimas"
+    return {"meta": meta, "pct": round(100 * hechas / meta) if meta else None, "unidad_meta": unidad}
+
+
+def tarimas_del_turno(linea_id):
+    """Tarimas buenas de la línea en el turno que corre."""
+    with db.conectar() as con:
+        return con.execute(
+            "SELECT count(*) AS n FROM tarimas WHERE linea_id = %s AND estado = 'OK' AND fecha_hora >= %s",
+            (linea_id, inicio_turno(datetime.now())),
+        ).fetchone()["n"]
+
+
 def tablero_turno(minutos_sin_tarima=30):
     """Vista del supervisor: cómo está cada línea y qué montacargas están activos."""
     import checklists  # aquí para no hacer importación circular
@@ -922,6 +946,7 @@ def tablero_turno(minutos_sin_tarima=30):
             "ultima": datos["ultima"].strftime("%H:%M") if datos else "",
             "hace": hace,
             "montacarguista": datos["montacarguista"] if datos else "",
+            **avance_meta(l, presentacion, datos["tarimas"] if datos else 0, asignada),
         })
 
     montacargas = []
@@ -943,6 +968,11 @@ def tablero_turno(minutos_sin_tarima=30):
         "montacargas": montacargas,
         "supervisores": checklists.personas_activas("supervisor", ahora),
         "operando": sum(1 for x in lineas_estado if x["estado"] in ("ok", "alerta")),
+        "meta": sum(x["meta"] for x in lineas_estado),
+        "meta_hecho": sum(x["tarimas"] for x in lineas_estado if x["meta"]),
+        "meta_pct": (round(100 * sum(x["tarimas"] for x in lineas_estado if x["meta"])
+                           / sum(x["meta"] for x in lineas_estado))
+                     if any(x["meta"] for x in lineas_estado) else None),
         "tarimas": sum(x["tarimas"] for x in lineas_estado),
         "libras": numero_limpio(sum(x["libras"] for x in lineas_estado)),
     }

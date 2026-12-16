@@ -3,7 +3,7 @@
 {% block titulo %}Resumen de líneas{% endblock %}
 {% block barra %}
   <h1>Resumen de líneas</h1>
-  <span class="dato">Turno <b>{{ turno }}</b></span>
+  <span class="dato">{{ turno|turno_chip }}</span>
   {% include "_estado_sheets.html" %}
 {% endblock %}
 {% block contenido %}

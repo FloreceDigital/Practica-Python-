@@ -2,7 +2,7 @@
 {% block titulo %}Supervisor{% endblock %}
 {% block barra %}
   <h1>Supervisor</h1>
-  <span class="dato">Turno <b>{{ turno }}</b></span>
+  <span class="dato">{{ turno|turno_chip }}</span>
 {% endblock %}
 {% macro opciones(grupos, actual) %}
   <option value="">— Escoge —</option>
@@ -49,6 +49,9 @@
                 <option value="{{ p.id }}" {{ "selected" if p.id == l.presentacion_activa_id }}>{{ p.nombre }}</option>
               {% endfor %}
             </select></label>
+          <label>Meta del turno <span class="nota">({{ "totes" if t.activa and t.activa.unidad == "tote" else "tarimas" }}; déjala en blanco si no hay meta)</span>
+            <input type="number" name="meta" min="0" max="9999" step="1" inputmode="numeric"
+                   value="{{ l.meta_turno if l.meta_turno else '' }}" placeholder="Ej. 100"></label>
           <label>Operador de la línea
             <select name="operador">{{ opciones(operadores, l.operador_produccion) }}</select></label>
           {% if t.usa_tote %}

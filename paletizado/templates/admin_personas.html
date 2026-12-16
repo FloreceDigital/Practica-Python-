@@ -27,7 +27,7 @@
     <div class="tabla-envoltura"><table><tbody>
       {% for p in personas if p.rol == clave %}
         <tr class="{{ 'inactiva' if not p.activa }}">
-          <td><span class="chip {{ 'chip-ok' if p.turno else 'chip-sin' }}">{{ "Turno " ~ p.turno if p.turno else "Cualquier turno" }}</span></td>
+          <td>{% if p.turno %}{{ p.turno|turno_chip }}{% else %}<span class="chip chip-sin">Cualquier turno</span>{% endif %}</td>
           <td>{{ p.nombre }}{% for otro in p.puestos if otro != clave %} <span class="chip chip-sin">también {{ roles[otro].split(' (')[0] }}</span>{% endfor %}</td><td>{{ "Activo" if p.activa else "Inactivo" }}</td>
           <td>{% if p.puestos != ["estibador"] %}{% if p.clave_hash %}Usuario: <b>{{ p.usuario }}</b>{% else %}<span class="nota">Sin usuario</span>{% endif %}
             · <a href="/admin/personas/{{ p.id }}/acceso">{{ "Cambiar" if p.clave_hash else "Crear usuario" }}</a>{% endif %}</td>

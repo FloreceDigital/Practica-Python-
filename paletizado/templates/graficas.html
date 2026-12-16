@@ -165,7 +165,7 @@
   new Chart(document.getElementById("g-turno"), {
     type: "bar",
     data: { labels: D.turnos.map(x => `Turno ${x.turno}`),
-            datasets: [{ label: "Promedio por día", data: D.turnos.map(x => x.promedio), backgroundColor: "#0b8a45", ...barra, maxBarThickness: 90 }] },
+            datasets: [{ label: "Promedio por día", data: D.turnos.map(x => x.promedio), backgroundColor: D.turnos.map(x => ({1: "#2f6fdb", 2: "#d63a3f", 3: "#1f8f4e"})[x.turno] || "#888"), ...barra, maxBarThickness: 90 }] },
     options: { scales: ejes(false),
       plugins: { tooltip: { callbacks: { label: c => ` ${t(c.raw)} t por día · ${D.turnos[c.dataIndex].tarimas} tarimas en total` } } } }
   });

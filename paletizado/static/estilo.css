@@ -521,3 +521,25 @@ main:has(.graficas) { max-width: 1280px; }
 details.acceso-grupo { margin-top: 12px; }
 details.acceso-grupo > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 details.acceso-grupo > summary .nota { font-weight: 400; font-size: .95rem; }
+
+/* Colores de turno: 1 azul, 2 rojo, 3 verde */
+.turno-chip { display: inline-block; padding: 2px 10px; border-radius: 999px; font-weight: 700;
+  color: #fff; line-height: 1.5; white-space: nowrap; }
+.turno-chip.t1 { background: #2f6fdb; }
+.turno-chip.t2 { background: #d63a3f; }
+.turno-chip.t3 { background: #1f8f4e; }
+td .turno-chip { min-width: 2em; text-align: center; padding: 0 8px; }
+
+/* Meta del turno por línea */
+.tl-meta { margin: 6px 0 4px; }
+.tl-meta-num { font-size: 1rem; }
+.tl-meta-num b { font-size: 1.25rem; }
+.tl-meta-pct { float: right; font-weight: 800; font-size: 1.1rem; }
+.barra-meta { height: 10px; border-radius: 999px; background: var(--borde); overflow: hidden; margin-top: 4px; }
+.barra-meta span { display: block; height: 100%; border-radius: 999px; background: #8a8f8b; }
+.cumple-ok .barra-meta span { background: #2fbf6c; }
+.cumple-medio .barra-meta span { background: #e0b100; }
+.cumple-bajo .barra-meta span { background: #e5484d; }
+.cumple-ok .tl-meta-pct, .tab-resumen .cumple-ok .num { color: #4fd88a; }
+.cumple-medio .tl-meta-pct, .tab-resumen .cumple-medio .num { color: #f0c63a; }
+.cumple-bajo .tl-meta-pct, .tab-resumen .cumple-bajo .num { color: #ff7a7e; }
