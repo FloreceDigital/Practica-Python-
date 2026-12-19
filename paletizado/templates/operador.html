@@ -34,7 +34,7 @@
   <div class="asignado">
     <div><span>Producto</span><b>{{ activa.nombre if activa else "Línea parada" }}</b></div>
     <div><span>Operador</span><b>{{ linea.operador_produccion or "—" }}</b></div>
-    {% if activa and activa.unidad == "tote" %}<div><span>End line operator</span><b>{{ linea.operador_fin_linea or "—" }}</b></div>{% endif %}
+    {% if activa and activa.unidad == "tote" and linea.operador_fin_linea %}<div><span>End line operator</span><b>{{ linea.operador_fin_linea or "—" }}</b></div>{% endif %}
     <div><span>Auxiliares</span><b>{{ linea.estibadores or "—" }}</b></div>
     {% if avance.meta %}<div><span>Meta del turno</span><b>{{ hechas }}/{{ avance.meta }} {{ avance.unidad_meta }} · {{ avance.pct }}%</b></div>{% endif %}
     <div><span>Supervisor</span><b>{{ linea.supervisor or "—" }}</b></div>

@@ -22,7 +22,7 @@
     <div class="paso"><span class="num">3</span>
       <div><b>El montacargas imprime</b><span>Revisa cómo van en el <a href="/">Tablero</a></span></div></div>
   </div>
-  <p class="ayuda">En cada línea escoge producto, operador y auxiliares y toca <b>Guardar</b>.
+  <p class="ayuda">En cada línea escoge producto, meta, montacargas, operador y auxiliares y toca <b>Guardar</b>.
     Al empezar el turno guarda cada línea aunque no cambie nada: así queda confirmado quién la asignó.</p>
 
   <div class="sup-lineas">
@@ -42,38 +42,45 @@
         {% if guardada == l.codigo %}<p class="sup-estado"><b>Guardado.</b></p>{% endif %}
 
         {% if t.presentaciones %}
-          <label>Producto
-            <select name="presentacion">
-              <option value="">— Línea parada (sin producto) —</option>
-              {% for p in t.presentaciones %}
-                <option value="{{ p.id }}" {{ "selected" if p.id == l.presentacion_activa_id }}>{{ p.nombre }}</option>
-              {% endfor %}
-            </select></label>
-          <label>Meta del turno <span class="nota">({{ "totes" if t.activa and t.activa.unidad == "tote" else "tarimas" }}; déjala en blanco si no hay meta)</span>
-            <input type="number" name="meta" min="0" max="9999" step="1" inputmode="numeric"
-                   value="{{ l.meta_turno if l.meta_turno else '' }}" placeholder="Ej. 100"></label>
-          <label>Operador de la línea
-            <select name="operador">{{ opciones(operadores, l.operador_produccion) }}</select></label>
-          {% if t.usa_tote %}
-            <label>End line operator (totes)
-              <select name="operador_fin_linea">{{ opciones(operadores, l.operador_fin_linea) }}</select></label>
-          {% endif %}
-          <label>Montacargas que la atiende
-            <select name="montacarguista">{{ opciones(montacarguistas, l.montacarguista_asignado) }}</select></label>
-          <div class="sup-auxiliares">
-            <span class="nota">Auxiliares</span>
-            {% set n_aux = [t.estibadores|length + 1, 2]|max %}
-            {% for i in range(n_aux) %}
-              <select name="estibadores" aria-label="Auxiliar {{ i + 1 }}">{{ opciones(estibadores, t.estibadores[i] if i < t.estibadores|length else "") }}</select>
-            {% endfor %}
-            <button type="button" class="enlace mas-aux">+ Otro auxiliar</button>
+          {% set unidad = "totes" if t.activa and t.activa.unidad == "tote" else "tarimas" %}
+          <div class="sup-campos">
+            <label class="ancho">Producto
+              <select name="presentacion">
+                <option value="">— Línea parada (sin producto) —</option>
+                {% for p in t.presentaciones %}
+                  <option value="{{ p.id }}" {{ "selected" if p.id == l.presentacion_activa_id }}>{{ p.nombre }}</option>
+                {% endfor %}
+              </select></label>
+            <label>Meta ({{ unidad }})
+              <input type="number" name="meta" min="0" max="9999" step="1" inputmode="numeric"
+                     value="{{ l.meta_turno if l.meta_turno else '' }}" placeholder="Sin meta"></label>
+            <label>Montacargas
+              <select name="montacarguista">{{ opciones(montacarguistas, l.montacarguista_asignado) }}</select></label>
+            <label class="{{ '' if t.usa_end_line else 'ancho' }}">Operador
+              <select name="operador">{{ opciones(operadores, l.operador_produccion) }}</select></label>
+            {% if t.usa_end_line %}
+              <label>End line operator
+                <select name="operador_fin_linea">{{ opciones(operadores, l.operador_fin_linea) }}</select></label>
+            {% endif %}
+            <div class="ancho sup-auxiliares">
+              <span class="etiqueta">Auxiliares</span>
+              <div class="sup-aux-lista">
+                {% set n_aux = [t.estibadores|length, 2]|max %}
+                {% for i in range(n_aux) %}
+                  <select name="estibadores" aria-label="Auxiliar {{ i + 1 }}">{{ opciones(estibadores, t.estibadores[i] if i < t.estibadores|length else "") }}</select>
+                {% endfor %}
+              </div>
+              <button type="button" class="enlace mas-aux">+ Otro auxiliar</button>
+            </div>
           </div>
-          <p class="sup-estado">Arranque de línea:
-            {% if t.estado.estado == "abierta" %}<b>hecho por {{ t.estado.persona }}</b> a las {{ t.estado.hora.strftime("%H:%M") }}
-            {% elif t.estado.estado == "cerrada" %}<b>línea cerrada por {{ t.estado.persona }}</b> a las {{ t.estado.hora.strftime("%H:%M") }}
-            {% else %}<b>pendiente</b>{% endif %}
-            {% if t.asignada and l.color_actual %} · Color <b>{{ l.color_actual }}</b>{% endif %}</p>
-          <button type="submit">Guardar {{ l.nombre }}</button>
+          <div class="sup-pie">
+            <p class="sup-estado">Arranque de línea:
+              {% if t.estado.estado == "abierta" %}<b>hecho por {{ t.estado.persona }}</b> a las {{ t.estado.hora.strftime("%H:%M") }}
+              {% elif t.estado.estado == "cerrada" %}<b>cerrada por {{ t.estado.persona }}</b> a las {{ t.estado.hora.strftime("%H:%M") }}
+              {% else %}<b>pendiente</b>{% endif %}
+              {% if t.asignada and l.color_actual %} · Color <b>{{ l.color_actual }}</b>{% endif %}</p>
+            <button type="submit">Guardar {{ l.nombre }}</button>
+          </div>
         {% else %}
           <p class="nota">Esta línea no tiene productos. Se agregan en Administración.</p>
         {% endif %}
@@ -97,12 +104,13 @@
 <script>
   // «+ Otro auxiliar»: agrega otra lista desplegable vacía en esa línea
   document.querySelectorAll(".mas-aux").forEach((b) => b.addEventListener("click", () => {
-    const listas = b.parentElement.querySelectorAll("select");
+    const caja = b.parentElement.querySelector(".sup-aux-lista");
+    const listas = caja.querySelectorAll("select");
     const nueva = listas[listas.length - 1].cloneNode(true);
     nueva.value = "";
     nueva.querySelectorAll("option").forEach((o) => o.removeAttribute("selected"));
     nueva.setAttribute("aria-label", "Auxiliar " + (listas.length + 1));
-    b.before(nueva);
+    caja.append(nueva);
     nueva.focus();
   }));
 </script>

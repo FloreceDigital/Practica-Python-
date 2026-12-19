@@ -548,3 +548,14 @@ td .turno-chip { min-width: 2em; text-align: center; padding: 0 8px; }
 .lin-inicio.lin-mia { border-color: var(--verde, #0b8a45); border-width: 3px; box-shadow: 0 0 0 3px rgba(11, 138, 69, .25); }
 .lin-inicio.lin-mia .n { font-size: 2rem; }
 .lin-inicio .ir { display: block; margin-top: 8px; font-weight: 800; color: #4fd88a; }
+
+/* Asignar líneas: todas las tarjetas con el mismo orden y el botón alineado abajo */
+.sup-linea { display: flex; flex-direction: column; gap: 12px; }
+.sup-campos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
+.sup-campos .ancho { grid-column: 1 / -1; }
+.sup-auxiliares .etiqueta { color: var(--tenue); }
+.sup-aux-lista { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
+.sup-pie { margin-top: auto; display: grid; gap: 10px; padding-top: 4px; }
+@media (max-width: 420px) {
+  .sup-campos, .sup-aux-lista { grid-template-columns: 1fr; }
+}

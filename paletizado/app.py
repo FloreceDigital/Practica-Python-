@@ -85,6 +85,8 @@ AREA = {
     "api_tablero": "supervisor",
     "descargar_excel": ("operador", "supervisor"),
 }
+# Líneas de totes que no llevan «End line operator»
+LINEAS_SIN_END_LINE = {"L1"}
 SESION_ADMIN_HORAS = 12
 # La sesión dura hasta que la persona toca «Salir» o el supervisor cierra el turno.
 # Por seguridad, si nadie cierra el turno, se termina sola después de estas horas.
@@ -696,6 +698,9 @@ def supervisor():
             "activa": activa,
             "asignada": l["asignado_turno"] == clave,
             "usa_tote": any(p["unidad"] == "tote" for p in presentaciones),
+            # La Línea 1 no lleva End line operator
+            "usa_end_line": l["codigo"] not in LINEAS_SIN_END_LINE
+                            and any(p["unidad"] == "tote" for p in presentaciones),
             "estibadores": [e.strip() for e in l["estibadores"].split(",") if e.strip()],
             "estado": checklists.estado_linea(l["id"]),
             "faltan": registro.faltantes_corrida(l, activa),
