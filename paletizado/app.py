@@ -173,8 +173,9 @@ def _area(endpoint):
 
 def inicio_de(rol):
     """A dónde llega cada puesto al entrar."""
-    return {"montacargas": url_for("elegir_linea", puesto="montacargas"),
-            "operador": url_for("elegir_linea", puesto="operador"),
+    # «auto»: si el supervisor le asignó una sola línea, entra directo a ella
+    return {"montacargas": url_for("elegir_linea", puesto="montacargas", auto=1),
+            "operador": url_for("elegir_linea", puesto="operador", auto=1),
             "supervisor": url_for("supervisor")}.get(rol, url_for("inicio"))
 
 
@@ -444,6 +445,11 @@ def elegir_linea(puesto):
     if puesto not in PUESTOS:
         abort(404)
     turno, totales = registro.resumen_turno()
+    # Las líneas que el supervisor le asignó a esta persona salen primero
+    mias = [] if g.usuario["rol"] in ("supervisor", "admin") else \
+        registro.lineas_de_persona(puesto, g.usuario["nombre"])
+    if request.args.get("auto") and len(mias) == 1:
+        return redirect(url_for("montacargas" if puesto == "montacargas" else "operador", codigo=mias[0]))
     lineas = []
     for l in registro.lineas():
         presentaciones = registro.presentaciones_de_linea(l["id"])
@@ -462,8 +468,11 @@ def elegir_linea(puesto):
             "linea": l, "estado": estado, "producto": activa["nombre"] if activa else "",
             "tarimas": totales.get(l["id"], {}).get("tarimas", 0),
             "url": url_for("montacargas" if puesto == "montacargas" else "operador", codigo=l["codigo"]),
+            "mia": l["codigo"] in mias,
         })
-    return render_template("elegir_linea.html", puesto=puesto, titulo=PUESTOS[puesto], lineas=lineas, turno=turno)
+    return render_template("elegir_linea.html", puesto=puesto, titulo=PUESTOS[puesto], turno=turno,
+                           mias=[x for x in lineas if x["mia"]], otras=[x for x in lineas if not x["mia"]],
+                           lineas=lineas)
 
 
 @app.route("/linea/<codigo>")
@@ -700,6 +709,7 @@ def supervisor():
         turno_n=turno,
         operadores=registro.nombres_por_turno("operador", turno),
         estibadores=registro.nombres_por_turno("estibador", turno),
+        montacarguistas=registro.nombres_por_turno("montacargas", turno),
         montacargas=checklists.personas_activas("montacargas"),
         checklists_turno=checklists.del_turno(),
         guardada=request.args.get("guardada", ""),
@@ -717,7 +727,8 @@ def supervisor_asignar(codigo):
     estibadores = [e for v in f.getlist("estibadores") for e in v.split(",")]
     try:
         registro.asignar_linea(codigo, presentacion, f.get("operador", ""), estibadores,
-                               nombre, f.get("operador_fin_linea", ""), f.get("meta", "0"))
+                               nombre, f.get("operador_fin_linea", ""), f.get("meta", "0"),
+                               f.get("montacarguista", ""))
     except registro.ErrorRegistro as error:
         return redirect(url_for("supervisor", error=f"{codigo}: {error}") + f"#{codigo}")
     return redirect(url_for("supervisor", guardada=codigo) + f"#{codigo}")

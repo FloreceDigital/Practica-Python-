@@ -259,3 +259,7 @@ ALTER TABLE personas ADD COLUMN IF NOT EXISTS turno SMALLINT;
 -- Versión 13: meta de tarimas (o totes) que el supervisor le pone a cada línea
 -- al asignarla. 0 = sin meta. Vale para el turno de asignado_turno.
 ALTER TABLE lineas ADD COLUMN IF NOT EXISTS meta_turno INTEGER NOT NULL DEFAULT 0;
+
+-- ---------------------------------------------------------------------------
+-- Versión 14: el supervisor también asigna qué montacarguista atiende cada línea.
+ALTER TABLE lineas ADD COLUMN IF NOT EXISTS montacarguista_asignado TEXT NOT NULL DEFAULT '';

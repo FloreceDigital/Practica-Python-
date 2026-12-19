@@ -58,6 +58,8 @@
             <label>End line operator (totes)
               <select name="operador_fin_linea">{{ opciones(operadores, l.operador_fin_linea) }}</select></label>
           {% endif %}
+          <label>Montacargas que la atiende
+            <select name="montacarguista">{{ opciones(montacarguistas, l.montacarguista_asignado) }}</select></label>
           <div class="sup-auxiliares">
             <span class="nota">Auxiliares</span>
             {% set n_aux = [t.estibadores|length + 1, 2]|max %}

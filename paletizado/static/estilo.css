@@ -543,3 +543,8 @@ td .turno-chip { min-width: 2em; text-align: center; padding: 0 8px; }
 .cumple-ok .tl-meta-pct, .tab-resumen .cumple-ok .num { color: #4fd88a; }
 .cumple-medio .tl-meta-pct, .tab-resumen .cumple-medio .num { color: #f0c63a; }
 .cumple-bajo .tl-meta-pct, .tab-resumen .cumple-bajo .num { color: #ff7a7e; }
+
+/* La línea que el supervisor le asignó a la persona */
+.lin-inicio.lin-mia { border-color: var(--verde, #0b8a45); border-width: 3px; box-shadow: 0 0 0 3px rgba(11, 138, 69, .25); }
+.lin-inicio.lin-mia .n { font-size: 2rem; }
+.lin-inicio .ir { display: block; margin-top: 8px; font-weight: 800; color: #4fd88a; }

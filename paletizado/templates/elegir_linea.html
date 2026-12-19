@@ -3,7 +3,7 @@
 {% block titulo %}{{ titulo }} - Elegir línea{% endblock %}
 {% block barra %}
   <h1>{{ titulo }}</h1>
-  <span class="dato">Turno <b>{{ turno }}</b></span>
+  <span class="dato">{{ turno|turno_chip }}</span>
 {% endblock %}
 {% block contenido %}
   {# Paso 2 del inicio: la línea, con su estado para saber si ya se puede imprimir #}
@@ -13,12 +13,11 @@
       <a href="{{ url_for('elegir_linea', puesto='montacargas') }}" class="{{ 'activa' if puesto == 'montacargas' }}">Pantalla del montacargas</a>
     </div>
     <p class="pregunta-inicio">¿Qué línea quieres ver?</p>
-  {% else %}
+  {% elif not mias %}
   <p class="pregunta-inicio">¿En qué línea estás?</p>
   {% endif %}
-  <div class="lineas-inicio">
-    {% for x in lineas %}
-      <a class="lin-inicio" href="{{ x.url }}">
+  {% macro tarjeta(x, grande=False) %}
+      <a class="lin-inicio {{ 'lin-mia' if grande }}" href="{{ x.url }}">
         <span class="n">{{ x.linea.nombre }}</span>
         {% if x.estado == "ok" %}<span class="chip chip-ok">● Lista</span>
         {% elif x.estado == "sup" %}<span class="chip chip-esp">● Esperando supervisor</span>
@@ -26,9 +25,31 @@
         {% elif x.estado == "esp" %}<span class="chip chip-esp">● Esperando operador</span>
         {% else %}<span class="chip chip-sin">● Sin productos</span>{% endif %}
         <span class="p">{{ x.producto or "—" }}{% if x.tarimas %} · {{ x.tarimas }} {{ "tarima" if x.tarimas == 1 else "tarimas" }}{% endif %}</span>
+        {% if grande %}<span class="ir">Entrar a mi línea →</span>{% endif %}
       </a>
+  {% endmacro %}
+
+  {% if g.usuario.rol not in ("supervisor", "admin") %}
+    {% if mias %}
+      <h2>{{ "Tu línea" if mias|length == 1 else "Tus líneas" }} en este turno</h2>
+      <p class="nota">Te {{ "la" if mias|length == 1 else "las" }} asignó el supervisor.</p>
+      <div class="lineas-inicio">{% for x in mias %}{{ tarjeta(x, True) }}{% endfor %}</div>
+    {% else %}
+      <p class="aviso">El supervisor todavía no te asigna una línea en este turno. Si ya sabes en cuál estás, escógela abajo.</p>
+    {% endif %}
+  {% endif %}
+
+  {% if mias %}
+    <details class="plegable">
+      <summary>Otras líneas</summary>
+      <div class="lineas-inicio">{% for x in otras %}{{ tarjeta(x) }}{% endfor %}</div>
+    </details>
+  {% else %}
+  <div class="lineas-inicio">
+    {% for x in lineas %}{{ tarjeta(x) }}
     {% else %}
       <p>No hay líneas dadas de alta. Entra a <a href="/admin">Administración</a>.</p>
     {% endfor %}
   </div>
+  {% endif %}
 {% endblock %}

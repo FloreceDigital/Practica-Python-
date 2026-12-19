@@ -211,7 +211,8 @@ def clave_turno(momento=None):
     return f"{inicio_turno(momento):%Y-%m-%d}-{turno_actual(momento)}"
 
 
-def asignar_linea(codigo, presentacion_id, operador, estibadores, supervisor, operador_fin_linea="", meta=0):
+def asignar_linea(codigo, presentacion_id, operador, estibadores, supervisor, operador_fin_linea="", meta=0,
+                  montacarguista=""):
     """El supervisor fija en su turno qué producto corre la línea, quién la opera y
     qué auxiliares (estibadores) la apoyan. Sin presentacion_id la línea queda parada."""
     linea = linea_por_codigo(codigo)
@@ -236,7 +237,7 @@ def asignar_linea(codigo, presentacion_id, operador, estibadores, supervisor, op
         con.execute(
             """UPDATE lineas SET presentacion_activa_id = %s, operador_produccion = %s,
                    estibadores = %s, operador_fin_linea = %s, supervisor = %s, asignado_turno = %s,
-                   meta_turno = %s
+                   meta_turno = %s, montacarguista_asignado = %s
                WHERE codigo = %s""",
             (
                 presentacion_id,
@@ -246,6 +247,7 @@ def asignar_linea(codigo, presentacion_id, operador, estibadores, supervisor, op
                 supervisor,
                 clave_turno(),
                 meta if presentacion_id is not None else 0,
+                " ".join(str(montacarguista or "").split())[:100],
                 codigo,
             ),
         )
@@ -869,6 +871,25 @@ def resumen_turno():
     return turno_actual(ahora), por_linea
 
 
+def lineas_de_persona(puesto, nombre):
+    """Códigos de las líneas que el supervisor le asignó a esta persona en el turno que corre."""
+    nombre = " ".join(str(nombre or "").split()).lower()
+    if not nombre:
+        return []
+    clave = clave_turno()
+    mias = []
+    for l in lineas():
+        if l["asignado_turno"] != clave or not l["presentacion_activa_id"]:
+            continue
+        if puesto == "operador":
+            nombres = (l["operador_produccion"], l["operador_fin_linea"])
+        else:
+            nombres = (l["montacarguista_asignado"],)
+        if any(" ".join(str(n or "").split()).lower() == nombre for n in nombres):
+            mias.append(l["codigo"])
+    return mias
+
+
 def avance_meta(linea, presentacion, hechas, asignada=True):
     """Cumplimiento de la meta del turno de una línea: {meta, pct, unidad_meta}."""
     meta = linea["meta_turno"] if asignada and presentacion else 0
@@ -945,7 +966,8 @@ def tablero_turno(minutos_sin_tarima=30):
             "libras": numero_limpio(datos["libras"]) if datos else 0,
             "ultima": datos["ultima"].strftime("%H:%M") if datos else "",
             "hace": hace,
-            "montacarguista": datos["montacarguista"] if datos else "",
+            "montacarguista": (l["montacarguista_asignado"] if asignada and l["montacarguista_asignado"]
+                               else (datos["montacarguista"] if datos else "")),
             **avance_meta(l, presentacion, datos["tarimas"] if datos else 0, asignada),
         })
 
