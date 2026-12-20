@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='estilo.css') }}">
   {# Español / English: la persona escoge; se guarda en su equipo por un año #}
   <style>html.traduciendo body { visibility: hidden; }</style>
-  <script src="{{ url_for('static', filename='i18n.js') }}?v=1"></script>
+  <script src="{{ url_for('static', filename='i18n.js') }}"></script>
 </head>
 <body>
   <header class="barra"><a class="marca" href="/" aria-label="Inicio"><img src="{{ url_for('static', filename='flor.svg') }}" alt=""></a>{% block barra %}{% endblock %}

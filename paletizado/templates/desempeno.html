@@ -192,6 +192,9 @@
   };
 
   Chart.defaults.color = TENUE;
+  // Animación corta: se ve fluida sin hacer esperar (Chart.js trae 1 s)
+  Chart.defaults.animation.duration = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 420;
+  Chart.defaults.animation.easing = "easeOutQuart";
   Chart.defaults.font.family = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
   Chart.defaults.font.size = 14;
   Chart.defaults.plugins.legend.display = false;

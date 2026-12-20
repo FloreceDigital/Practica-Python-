@@ -37,6 +37,9 @@ import registro
 import sheets
 
 app = Flask(__name__)
+# Los archivos de /static llevan ?v=<fecha> (ver abajo): la tablet los guarda un año
+# y no vuelve a preguntar por ellos; si cambian, cambia la ?v= y los baja de nuevo.
+app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 365 * 24 * 3600
 
 
 @app.url_defaults

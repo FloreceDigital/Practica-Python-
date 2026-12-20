@@ -673,7 +673,7 @@ a.tab-linea:active { transform: scale(.99); }
   background: color-mix(in srgb, var(--cz-c) 16%, transparent); padding: 4px 10px; border-radius: 999px; }
 .cz-medidor.grande .cz-pct { font-size: 1.3rem; padding: 6px 14px; }
 .cz-barra { height: 10px; border-radius: 999px; background: rgba(255,255,255,.08); overflow: hidden; }
-.cz-barra span { display: block; height: 100%; border-radius: inherit; background: var(--cz-c, var(--verde)); transition: width .6s ease; }
+.cz-barra span { display: block; height: 100%; border-radius: inherit; background: var(--cz-c, var(--verde)); }
 .cz-medidor.grande .cz-barra { height: 14px; }
 .cz-barra.mini { height: 6px; --cz-c: var(--amarillo); }
 
@@ -772,4 +772,44 @@ a.tab-linea:active { transform: scale(.99); }
   .cz-pend-fila { grid-template-columns: 1fr auto; }
   .cz-pend-fila .cz-barra { grid-column: 1 / -1; order: 3; }
   .cz-num b { font-size: 1.45rem; }
+}
+
+/* ===== Movimiento: corto, rápido y solo donde ayuda =====
+   Nada pasa de ~0.2 s; lo que se toca muchas veces al día responde al instante. */
+:root { --salida: cubic-bezier(.23, 1, .32, 1); }
+a, button, summary, label, input, select { touch-action: manipulation; }
+button, .boton, a.tab-linea, .admin-tarjeta, .cz-pastilla, .cz-copiar, .pestanas a {
+  transition: transform .12s var(--salida), background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+.boton:active, a.tab-linea:active, .admin-tarjeta:active, .cz-pastilla:active { transform: scale(.97); }
+
+/* Cambio de pantalla: fundido muy corto en vez de un salto en blanco */
+@view-transition { navigation: auto; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .14s; animation-timing-function: ease-out; }
+
+/* Montacargas: cada paso entra suave; «Tarima lista» con un pequeño rebote */
+.confirmar:not(.oculto) { animation: z-entra .18s var(--salida); }
+.confirmar.hecho:not(.oculto) { animation: z-pop .24s var(--salida); }
+@keyframes z-entra { from { opacity: 0; transform: translateY(10px); } }
+@keyframes z-pop { from { opacity: 0; transform: scale(.94); } }
+
+/* Menú del usuario: abre desde la esquina */
+.menu-usuario[open] .menu-usuario-lista { transform-origin: top right; animation: z-menu .14s var(--salida); }
+@keyframes z-menu { from { opacity: 0; transform: scale(.96) translateY(-4px); } }
+
+/* Secciones que se abren (checklists del turno, Excel, SAP por línea) */
+details[open] > summary ~ * { animation: z-abre .16s var(--salida); }
+@keyframes z-abre { from { opacity: 0; transform: translateY(-4px); } }
+
+/* Cierre: las barras de meta se llenan al abrir */
+.cz-barra span { transform-origin: left center; animation: z-llena .55s var(--salida) both; }
+@keyframes z-llena { from { transform: scaleX(0); } }
+
+/* Avisos que aparecen */
+.aviso-duplicado:not(.oculto), .error:not(:empty) { animation: z-entra .16s var(--salida); }
+
+/* Quien pidió menos movimiento en su equipo: sin animaciones */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+  ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
 }
