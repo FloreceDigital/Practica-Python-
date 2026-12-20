@@ -629,3 +629,9 @@ td .turno-chip { min-width: 2em; text-align: center; padding: 0 8px; }
 .meta-celda.cumple-medio .barrita i { background: var(--st-medio); } .meta-celda.cumple-medio b { color: var(--st-medio); }
 .meta-celda.cumple-bajo .barrita i { background: var(--st-bajo); } .meta-celda.cumple-bajo b { color: var(--st-bajo); }
 .tenue { opacity: .6; }
+
+/* Botón de idioma (Español / English) */
+.idioma { margin-left: auto; min-width: 48px; padding: 6px 10px; border-radius: 999px; border: 2px solid rgba(255,255,255,.5);
+  background: transparent; color: #fff; font-weight: 800; font-size: .95rem; letter-spacing: .5px; cursor: pointer; }
+.idioma:hover { background: rgba(255,255,255,.12); }
+.barra .idioma + .usuario-sesion { margin-left: 12px; }
