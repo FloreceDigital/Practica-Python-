@@ -13,6 +13,33 @@
 {% endmacro %}
 {% block contenido %}
   {% if error %}<p class="aviso aviso-alerta">{{ error }}</p>{% endif %}
+  {% set er = entrega.resumen %}
+  {% if er.lineas or entrega.comentarios %}
+  <details class="plegable entrega" open>
+    <summary>Entrega del turno anterior {{ entrega.turno|turno_chip }}
+      {% if entrega.sin_reporte %}<span class="chip chip-esp">el supervisor no hizo su cierre</span>
+      {% else %}<small>· {{ entrega.persona }}, {{ entrega.fecha_hora.strftime("%H:%M")|hora12 }}</small>{% endif %}</summary>
+    {% if entrega.comentarios %}<p class="aviso"><b>Pendientes que dejó:</b> {{ entrega.comentarios }}</p>{% endif %}
+    {% if er.sin_cierre and (er.sin_cierre.lineas or er.sin_cierre.montacargas) %}
+      <p class="aviso aviso-alerta">Quedaron sin cierre:
+        {% for l in er.sin_cierre.lineas %}{{ l.nombre }}{{ ", " if not loop.last or er.sin_cierre.montacargas }}{% endfor %}
+        {% for m in er.sin_cierre.montacargas %}montacargas {{ m }}{{ ", " if not loop.last }}{% endfor %}</p>
+    {% endif %}
+    <table class="tabla-sap">
+      <thead><tr><th>Línea</th><th>Operador</th><th class="num">Meta</th><th class="num">Ton</th><th>Motivo</th></tr></thead>
+      <tbody>{% for l in er.lineas %}
+        <tr><td>{{ l.nombre }}</td><td>{{ l.operador or "—" }}</td>
+          <td class="num">{% if l.meta %}<span class="pct {{ l.pct|cumplimiento_clase }}">{{ l.hechas_meta }}/{{ l.meta }} · {{ l.pct }}%</span>{% else %}{{ l.tarimas }} tarimas{% endif %}</td>
+          <td class="num">{{ "{:,.2f}".format(l.toneladas) }}</td><td>{{ l.motivo or "—" }}</td></tr>
+      {% endfor %}</tbody>
+    </table>
+    {% set pend = [] %}{% for l in er.lineas %}{% for t in l.pendientes %}{% set _ = pend.append((l, t)) %}{% endfor %}{% endfor %}
+    {% if pend %}
+      <p class="cierre-titulo">Tarimas incompletas que le toca completar a este turno</p>
+      <ul>{% for l, t in pend %}<li>{{ l.nombre }} · {{ t.presentacion }} · tarima {{ t.numero }} · lleva {{ t.lleva }} de {{ t.total }} {{ t.palabra }}</li>{% endfor %}</ul>
+    {% endif %}
+  </details>
+  {% endif %}
   {% set asignadas = tarjetas|selectattr("asignada")|list|length %}
   <div class="pasos">
     <div class="paso {{ 'hecho' if asignadas == tarjetas|length else 'actual' }}"><span class="num">1</span>

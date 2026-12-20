@@ -11,6 +11,7 @@ Checklists de arranque y cierre.
 from datetime import datetime
 
 import db
+from psycopg.types.json import Jsonb
 import registro
 
 PUESTOS = {
@@ -134,7 +135,7 @@ def personas_activas(rol, momento=None):
     return [f["persona"] for f in filas if f["tipo"] == "arranque"]
 
 
-def guardar(rol, tipo, persona, respuestas, linea_codigo=None, comentarios=""):
+def guardar(rol, tipo, persona, respuestas, linea_codigo=None, comentarios="", motivo="", resumen=None):
     """respuestas: lista de {punto_id, ok (bool), nota}. Se tienen que contestar todos
     los puntos, y cada 'No' lleva una nota de qué está mal."""
     if rol not in PUESTOS or tipo not in ("arranque", "cierre"):
@@ -170,11 +171,13 @@ def guardar(rol, tipo, persona, respuestas, linea_codigo=None, comentarios=""):
     with db.conectar() as con:
         checklist_id = con.execute(
             """INSERT INTO checklists (rol, tipo, linea_id, fecha_turno, turno, persona,
-                                       comentarios, con_fallas)
-               VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+                                       comentarios, con_fallas, motivo, resumen)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
             (rol, tipo, linea["id"] if linea else None, fecha_turno, turno, persona,
              " ".join(str(comentarios or "").split())[:500],
-             sum(1 for f in filas if not f[2])),
+             sum(1 for f in filas if not f[2]),
+             " ".join(str(motivo or "").split())[:200],
+             Jsonb(resumen) if resumen is not None else None),
         ).fetchone()["id"]
         for punto_id, texto, ok, nota in filas:
             con.execute(
@@ -207,3 +210,35 @@ def del_periodo(desde, hasta):
 def del_turno(momento=None):
     fecha_turno, turno = _turno(momento)
     return [f for f in del_periodo(fecha_turno, fecha_turno) if f["turno"] == turno]
+
+
+def pendientes_de_cierre(momento=None):
+    """Lo que falta cerrar antes del cierre de turno del supervisor:
+    líneas asignadas o arrancadas sin cierre de línea, y montacarguistas sin su cierre."""
+    momento = momento or datetime.now()
+    clave = registro.clave_turno(momento)
+    lineas = []
+    for l in registro.lineas():
+        estado = estado_linea(l["id"], momento)["estado"]
+        if estado == "abierta" or (estado == "sin_arranque" and l["asignado_turno"] == clave):
+            lineas.append({"codigo": l["codigo"], "nombre": l["nombre"],
+                           "operador": l["operador_produccion"] if l["asignado_turno"] == clave else "",
+                           "estado": "Sin arranque" if estado == "sin_arranque" else "Abierta"})
+    return {"lineas": lineas, "montacargas": personas_activas("montacargas", momento)}
+
+
+def entrega_anterior(momento=None):
+    """El reporte final que dejó el supervisor del turno anterior (para el que llega)."""
+    fecha_turno, turno = registro.turno_anterior(momento)
+    with db.conectar() as con:
+        c = con.execute(
+            """SELECT persona, fecha_hora, comentarios, resumen FROM checklists
+               WHERE rol = 'supervisor' AND tipo = 'cierre' AND fecha_turno = %s AND turno = %s
+               ORDER BY id DESC LIMIT 1""",
+            (fecha_turno, turno),
+        ).fetchone()
+    if c and c["resumen"]:
+        return {**c, "resumen": c["resumen"], "turno": turno, "sin_reporte": False}
+    # Sin cierre del supervisor: se arma con lo que hay, para no llegar a ciegas
+    return {"persona": "", "fecha_hora": None, "comentarios": "", "turno": turno, "sin_reporte": True,
+            "resumen": registro.resumen_cierre(fecha_turno, turno)}

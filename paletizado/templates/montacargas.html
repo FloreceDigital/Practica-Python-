@@ -35,6 +35,17 @@
         <p class="pregunta">Cuando se llene una tarima, toca el producto:</p>
         <div class="presentaciones uno">{{ tarjeta(activa, True) }}</div>
         <p class="nota">¿No es este producto? Avisa al supervisor para que lo cambie.</p>
+        {% if por_completar %}
+          <div class="por-completar">
+            <p class="pregunta">Tarimas que dejó incompletas el turno anterior</p>
+            {% for t in por_completar %}
+              <button class="secundario btn-completar" data-folio="{{ t.folio }}">
+                Completar tarima {{ t.numero_pallet }} (turno {{ t.turno }}) · lleva {{ t.lleva }} de {{ t.total }} {{ t.palabra }}</button>
+            {% endfor %}
+            <p class="nota">Al completarla se reimprime su etiqueta con la cantidad completa. Lo que se agrega cuenta para este turno.</p>
+            <p class="error" id="completar-error"></p>
+          </div>
+        {% endif %}
         {% if secundarias %}
           <p class="pregunta">¿Se llenó un bin con las bolsas de los fardos rotos?</p>
           <div class="presentaciones">{% for p in secundarias %}{{ tarjeta(p, False) }}{% endfor %}</div>
@@ -165,6 +176,25 @@
           : datos.mensaje;
       };
     }
+
+    // Completar una tarima incompleta del turno anterior
+    document.querySelectorAll(".btn-completar").forEach((b) => {
+      b.onclick = async () => {
+        if (!confirm(b.textContent.trim() + "\n\n¿Ya está llena la tarima?")) return;
+        b.disabled = true;
+        $("completar-error").textContent = "";
+        try {
+          const r = await fetch("/api/completar/" + encodeURIComponent(b.dataset.folio), { method: "POST" });
+          const datos = await r.json();
+          if (!r.ok) throw new Error(datos.error || "No se pudo completar");
+          b.remove();
+          manejarImpresion(datos);
+        } catch (e) {
+          $("completar-error").textContent = e.message;
+          b.disabled = false;
+        }
+      };
+    });
 
     // Paso 1
     document.querySelectorAll("#paso-elegir .presentacion").forEach((b) => {

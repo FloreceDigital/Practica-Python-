@@ -17,6 +17,8 @@
       <p class="aviso aviso-alerta">Al guardar el cierre, la línea queda cerrada y el montacargas ya no puede imprimir hasta el siguiente arranque.</p>
     {% endif %}
 
+    {% if cierre %}{% include "_cierre.html" %}{% endif %}
+
     <ol class="ck-lista">
       {% for p in puntos %}
         <li class="ck-punto" data-id="{{ p.id }}">
@@ -72,7 +74,8 @@
       const r = await fetch("/api/checklist", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ rol: ROL, tipo: TIPO, linea: LINEA, respuestas,
-                               comentarios: $("ck-comentarios").value }),
+                               comentarios: $("ck-comentarios").value,
+                               motivo: $("ck-motivo") ? $("ck-motivo").value : "" }),
       });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || "No se pudo guardar");

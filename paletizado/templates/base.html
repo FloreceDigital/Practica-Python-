@@ -33,6 +33,32 @@
     {% for p in pestanas %}<a href="{{ p.url }}"{% if p.activa %} class="activa" aria-current="page"{% endif %}>{{ p.texto }}</a>{% endfor %}
   </nav>
   {% endif %}
+  {% if g.usuario and g.usuario.rol in ("operador", "montacargas", "supervisor") %}
+  {# Aviso 15 minutos antes de que termine el turno: hacer el cierre #}
+  <div id="aviso-cierre" class="aviso aviso-alerta aviso-cierre oculto"></div>
+  <script>
+  (() => {
+    const FINES = {{ config_turnos|tojson }}, ROL = {{ g.usuario.rol|tojson }};
+    const QUE = { operador: "tu cierre de línea", montacargas: "el cierre del montacargas", supervisor: "el cierre de turno" }[ROL];
+    const caja = document.getElementById("aviso-cierre");
+    function revisar() {
+      const ahora = new Date();
+      for (const h of FINES) {
+        const fin = new Date(ahora); fin.setHours(h, 0, 0, 0);
+        if (fin < ahora) fin.setDate(fin.getDate() + 1);
+        const min = Math.round((fin - ahora) / 60000);
+        if (min <= 15) {
+          const hora = (h % 12 || 12) + ":00 " + (h < 12 ? "a.m." : "p.m.");
+          caja.textContent = "⏰ El turno termina a las " + hora + " (faltan " + min + " min). Haz " + QUE + ".";
+          caja.classList.remove("oculto"); return;
+        }
+      }
+      caja.classList.add("oculto");
+    }
+    revisar(); setInterval(revisar, 30000);
+  })();
+  </script>
+  {% endif %}
   <main>{% block contenido %}{% endblock %}</main>
   {% block scripts %}{% endblock %}
   {% if g.get("usuario") %}

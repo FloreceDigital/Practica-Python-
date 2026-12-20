@@ -79,7 +79,7 @@ AREA = {
     "menu": "supervisor", "accesos": "supervisor", "consultar_tarimas": "supervisor",
     "graficas": "supervisor", "api_graficas": "supervisor", "api_version_linea": None, "etiqueta": None,
     "api_checklist": None,  # se revisa adentro según el checklist
-    "montacargas": "montacargas", "api_registrar": "montacargas", "api_reimprimir": "montacargas",
+    "montacargas": "montacargas", "api_registrar": "montacargas", "api_reimprimir": "montacargas", "api_completar": "montacargas",
     "operador": "operador", "operador_sin_linea": "operador", "api_corregir": "operador",
     "supervisor": "supervisor", "supervisor_asignar": "supervisor", "resumen": "supervisor",
     "api_tablero": "supervisor",
@@ -155,6 +155,8 @@ def turno_chip(turno, texto=None):
 
 
 app.jinja_env.globals["cumplimiento_clase"] = cumplimiento_clase
+app.jinja_env.filters["cumplimiento_clase"] = cumplimiento_clase
+app.jinja_env.globals["config_turnos"] = sorted({fin for _n, _i, fin in config.TURNOS})
 
 
 @app.context_processor
@@ -500,6 +502,8 @@ def montacargas(codigo):
         activa=activa,
         # Más los bins de los fardos rotos (350/4, 154/4, 80/8): producto terminado de la misma corrida
         secundarias=registro.secundarias(presentaciones, activa),
+        # Tarimas que dejó incompletas el turno anterior: este turno las termina de llenar
+        por_completar=registro.por_completar(linea, activa),
         faltan=registro.faltantes_corrida(linea, activa),
         espera_supervisor=linea["asignado_turno"] != registro.clave_turno(ahora),
         nombre=nombre,
@@ -644,8 +648,15 @@ def checklist(rol, tipo):
     # Al cerrar su turno, el montacarguista y el supervisor salen de la app
     if tipo == "cierre" and rol in ("montacargas", "supervisor") and g.usuario["rol"] == rol:
         volver = url_for("salir")
+    # El cierre de línea y el de turno muestran los números del turno (para el SAP)
+    cierre = None
+    if tipo == "cierre" and rol == "operador":
+        cierre = {"resumen": registro.resumen_cierre(linea_id=linea["id"]), "motivos": registro.MOTIVOS_META}
+    elif tipo == "cierre" and rol == "supervisor":
+        cierre = {"resumen": registro.resumen_cierre(), "pendientes": checklists.pendientes_de_cierre()}
     return render_template(
         "checklist.html",
+        cierre=cierre,
         rol=rol, tipo=tipo, linea=linea,
         puesto=checklists.PUESTOS[rol],
         titulo=checklists.nombre_tipo(rol, tipo),
@@ -662,17 +673,38 @@ def api_checklist():
     rol = str(datos.get("rol", ""))
     if not auth.puede_alguno(auth.puestos_de_sesion(g.usuario), rol):
         return jsonify(error="Tu usuario no puede llenar este checklist."), 403
+    tipo = str(datos.get("tipo", ""))
+    motivo = " ".join(str(datos.get("motivo", "")).split())
+    comentarios = " ".join(str(datos.get("comentarios", "")).split())
+    resumen = None
+    if tipo == "cierre" and rol == "operador":
+        linea = registro.linea_por_codigo(str(datos.get("linea") or ""))
+        if linea is not None:
+            resumen = registro.resumen_cierre(linea_id=linea["id"])
+            fila = resumen["lineas"][0] if resumen["lineas"] else None
+            if fila and fila["meta"] and fila["hechas_meta"] < fila["meta"]:
+                if motivo not in registro.MOTIVOS_META:
+                    return jsonify(error="No se llegó a la meta: escoge el motivo principal."), 400
+                if motivo == "Otro" and not comentarios:
+                    return jsonify(error="Escribe en comentarios cuál fue el motivo."), 400
+            else:
+                motivo = ""
+    elif tipo == "cierre" and rol == "supervisor":
+        pendientes = checklists.pendientes_de_cierre()
+        if (pendientes["lineas"] or pendientes["montacargas"]) and not comentarios:
+            return jsonify(error="Quedan líneas o montacargas sin cierre: explica en comentarios por qué."), 400
+        resumen = {**registro.resumen_cierre(), "sin_cierre": pendientes}
     try:
         # El checklist queda a nombre de quien entró con su usuario
         checklist_id = checklists.guardar(
-            rol, str(datos.get("tipo", "")), g.usuario["nombre"],
+            rol, tipo, g.usuario["nombre"],
             datos.get("respuestas") or [], linea_codigo=str(datos.get("linea") or ""),
-            comentarios=str(datos.get("comentarios", "")),
+            comentarios=comentarios, motivo=motivo, resumen=resumen,
         )
     except checklists.ErrorChecklist as error:
         return jsonify(error=str(error)), 400
     # El supervisor cierra el turno: se cierran las sesiones de todos los de ese turno
-    if rol == "supervisor" and str(datos.get("tipo", "")) == "cierre":
+    if rol == "supervisor" and tipo == "cierre":
         auth.cerrar_turno(g.usuario.get("turno"))
         auth.registrar_acceso("cierre", g.usuario, g.usuario.get("usuario", ""),
                               "Se cerraron las sesiones de todo el turno",
@@ -711,6 +743,7 @@ def supervisor():
         })
     return render_template(
         "supervisor.html",
+        entrega=checklists.entrega_anterior(),
         nombre=nombre,
         tarjetas=tarjetas,
         turno=turno,
@@ -849,6 +882,17 @@ def api_registrar():
             comentarios=str(datos.get("comentarios", ""))[:500],
         )
     except (registro.ErrorRegistro, ValueError) as error:
+        return jsonify(error=str(error)), 400
+    sheets.avisar()
+    return jsonify(tarima=tarima, **_imprimir(tarima))
+
+
+@app.post("/api/completar/<folio>")
+def api_completar(folio):
+    """El turno que corre termina de llenar una tarima incompleta del turno anterior."""
+    try:
+        tarima = registro.completar_tarima(folio, g.usuario["nombre"])
+    except registro.ErrorRegistro as error:
         return jsonify(error=str(error)), 400
     sheets.avisar()
     return jsonify(tarima=tarima, **_imprimir(tarima))

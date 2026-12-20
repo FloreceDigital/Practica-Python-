@@ -1132,14 +1132,14 @@ def exportar_excel(desde, hasta, linea_codigo=None):
     import checklists
     hoja_ck = libro.create_sheet("Checklists")
     hoja_ck.append(["Fecha turno", "Turno", "Hora", "Puesto", "Checklist", "Línea", "Persona",
-                    "Puntos con falla", "Fallas", "Comentarios"])
+                    "Puntos con falla", "Fallas", "Motivo (meta)", "Comentarios"])
     for celda in hoja_ck[1]:
         celda.font = Font(bold=True, color="FFFFFF")
         celda.fill = PatternFill("solid", fgColor="1F4E78")
     for c in checklists.del_periodo(desde.date(), hasta.date()):
         hoja_ck.append([c["fecha_turno"].isoformat(), c["turno"], c["fecha_hora"].strftime("%H:%M"),
                         c["puesto"], c["nombre_tipo"], c["linea"] or "", c["persona"],
-                        c["con_fallas"], c["fallas"], c["comentarios"]])
+                        c["con_fallas"], c["fallas"], c["motivo"], c["comentarios"]])
         if c["con_fallas"]:
             for celda in hoja_ck[hoja_ck.max_row]:
                 celda.fill = rojo
@@ -1361,3 +1361,241 @@ def nombres_por_turno(rol, turno):
     for p in personas(rol):
         (del_turno if p["turno"] in (None, turno) else otros).append(p["nombre"])
     return sorted(del_turno, key=str.lower), sorted(otros, key=str.lower)
+
+
+# --- Cierres: resumen del turno para el SAP y tarimas que completa el siguiente turno ---
+
+LB_A_TON = 0.45359237 / 1000  # libras -> toneladas métricas
+
+MOTIVOS_META = [
+    "Paro mecánico o eléctrico",
+    "Falta de material de empaque",
+    "Falta de azúcar (silo bajo)",
+    "Cambio de producto o ajustes",
+    "Limpieza o sanitización",
+    "Falta de personal",
+    "Calidad (fuera de peso, producto retenido)",
+    "Arranque tardío",
+    "Otro",
+]
+
+
+def _horas_turno(fecha_turno, turno, ahora=None):
+    """Horas que lleva el turno (8 si ya terminó)."""
+    ahora = ahora or datetime.now()
+    inicio = next(i for n, i, _f in config.TURNOS if n == turno)
+    comienzo = datetime.combine(fecha_turno, datetime.min.time()).replace(hour=inicio)
+    horas = (ahora - comienzo).total_seconds() / 3600
+    return max(min(horas, 8), 0.25)
+
+
+def resumen_cierre(fecha_turno=None, turno=None, linea_id=None):
+    """Producción del turno por línea y producto, con los números para el SAP.
+
+    paquetes = fardos, cajas, bolsas de 50/25, bins o totes (lo que se sube como entrada);
+    toneladas = toneladas métricas (lo que se sube como salida).
+    Si una tarima incompleta la terminó el siguiente turno, a cada turno le toca lo suyo.
+    """
+    import checklists
+    ahora = datetime.now()
+    if fecha_turno is None:
+        fecha_turno, turno = inicio_turno(ahora).date(), turno_actual(ahora)
+    filtro_linea = " AND t.linea_id = %s" if linea_id else ""
+    extra = [linea_id] if linea_id else []
+    with db.conectar() as con:
+        propias = con.execute(
+            f"""SELECT t.linea_id, t.presentacion_id, t.presentacion, t.codigo_sap, pr.unidad,
+                       count(*) AS tarimas,
+                       count(*) FILTER (WHERE NOT t.completa OR t.completada_por <> '') AS incompletas,
+                       sum(t.fardos - t.fardos_complemento) AS paquetes,
+                       sum(t.libras - t.libras_complemento) AS libras,
+                       min(t.fecha_hora) AS primera, max(t.fecha_hora) AS ultima,
+                       mode() WITHIN GROUP (ORDER BY t.operador_produccion) AS operador
+                FROM tarimas t JOIN presentaciones pr ON pr.id = t.presentacion_id
+                WHERE t.estado = 'OK' AND t.fecha_turno = %s AND t.turno = %s{filtro_linea}
+                GROUP BY 1, 2, 3, 4, 5""",
+            (fecha_turno, turno, *extra),
+        ).fetchall()
+        completadas = con.execute(
+            f"""SELECT t.linea_id, t.presentacion_id, t.presentacion, t.codigo_sap, pr.unidad,
+                       count(*) AS completadas, sum(t.fardos_complemento) AS paquetes,
+                       sum(t.libras_complemento) AS libras
+                FROM tarimas t JOIN presentaciones pr ON pr.id = t.presentacion_id
+                WHERE t.estado = 'OK' AND t.completada_fecha_turno = %s AND t.completada_turno = %s{filtro_linea}
+                GROUP BY 1, 2, 3, 4, 5""",
+            (fecha_turno, turno, *extra),
+        ).fetchall()
+        pendientes = con.execute(
+            f"""SELECT t.folio, t.linea_id, t.presentacion, t.numero_pallet, t.fardos, t.bolsas, pr.unidad,
+                       pr.fardos_por_tarima, pr.bolsas_por_fardo
+                FROM tarimas t JOIN presentaciones pr ON pr.id = t.presentacion_id
+                WHERE t.estado = 'OK' AND NOT t.completa AND pr.unidad <> 'tote'
+                  AND t.fecha_turno = %s AND t.turno = %s{filtro_linea}
+                ORDER BY t.id""",
+            (fecha_turno, turno, *extra),
+        ).fetchall()
+        motivos = {
+            f["linea_id"]: f for f in con.execute(
+                """SELECT DISTINCT ON (linea_id) linea_id, motivo, comentarios, persona, fecha_hora
+                   FROM checklists WHERE rol = 'operador' AND tipo = 'cierre'
+                     AND fecha_turno = %s AND turno = %s ORDER BY linea_id, id DESC""",
+                (fecha_turno, turno),
+            ).fetchall()
+        }
+
+    horas = _horas_turno(fecha_turno, turno, ahora)
+    clave = f"{fecha_turno:%Y-%m-%d}-{turno}"
+    es_actual = clave == clave_turno(ahora)
+    por_linea = {}
+    for l in lineas():
+        if linea_id and l["id"] != linea_id:
+            continue
+        por_linea[l["id"]] = {
+            "codigo": l["codigo"], "nombre": l["nombre"], "productos": {}, "pendientes": [],
+            "operador": l["operador_produccion"] if es_actual and l["asignado_turno"] == clave else "",
+            "meta": l["meta_turno"] if es_actual and l["asignado_turno"] == clave else 0,
+            "presentacion_activa_id": l["presentacion_activa_id"],
+            "cierre": None,
+        }
+    for f in propias + completadas:
+        linea = por_linea.get(f["linea_id"])
+        if linea is None:
+            continue
+        p = linea["productos"].setdefault(f["presentacion_id"], {
+            "presentacion_id": f["presentacion_id"], "presentacion": f["presentacion"],
+            "codigo_sap": f["codigo_sap"], "unidad": f["unidad"], "tarimas": 0, "incompletas": 0,
+            "completadas": 0, "paquetes": 0, "libras": 0.0,
+        })
+        p["tarimas"] += f.get("tarimas") or 0
+        p["incompletas"] += f.get("incompletas") or 0
+        p["completadas"] += f.get("completadas") or 0
+        p["paquetes"] += int(f["paquetes"] or 0)
+        p["libras"] += float(f["libras"] or 0)
+        if f.get("operador") and not linea["operador"]:
+            linea["operador"] = f["operador"]
+    for t in pendientes:
+        if t["linea_id"] in por_linea:
+            lleva, total = ((t["bolsas"], t["bolsas_por_fardo"]) if t["unidad"] == "bin"
+                            else (t["fardos"], t["fardos_por_tarima"]))
+            por_linea[t["linea_id"]]["pendientes"].append({
+                "folio": t["folio"], "presentacion": t["presentacion"], "numero": t["numero_pallet"],
+                "lleva": lleva, "total": total,
+                "palabra": "bolsas" if t["unidad"] in ("bin", "bolsa") else "cajas" if t["unidad"] == "caja" else "fardos",
+            })
+
+    resultado, tot_lb, tot_tarimas = [], 0.0, 0
+    for linea_id_, linea in por_linea.items():
+        productos = sorted(linea["productos"].values(), key=lambda p: -p["tarimas"])
+        for p in productos:
+            p["libras"] = numero_limpio(round(p["libras"], 3))
+            p["toneladas"] = round(float(p["libras"]) * LB_A_TON, 3)
+        activo = linea["productos"].get(linea["presentacion_activa_id"])
+        hechas = activo["tarimas"] if activo else 0
+        tarimas = sum(p["tarimas"] for p in productos)
+        libras = sum(float(p["libras"]) for p in productos)
+        c = motivos.get(linea_id_)
+        if not productos and not linea["meta"] and not c:
+            continue
+        tot_lb += libras
+        tot_tarimas += tarimas
+        resultado.append({
+            "codigo": linea["codigo"], "nombre": linea["nombre"], "operador": linea["operador"],
+            "productos": productos, "pendientes": linea["pendientes"],
+            "tarimas": tarimas, "libras": numero_limpio(round(libras, 3)),
+            "toneladas": round(libras * LB_A_TON, 3),
+            "meta": linea["meta"], "hechas_meta": hechas,
+            "pct": round(100 * hechas / linea["meta"]) if linea["meta"] else None,
+            "por_hora": round(tarimas / horas, 1),
+            "incompletas": sum(p["incompletas"] for p in productos),
+            "cerrada": bool(c), "motivo": c["motivo"] if c else "",
+            "comentarios": c["comentarios"] if c else "",
+            "cerro": c["persona"] if c else "",
+        })
+    return {
+        "fecha_turno": f"{fecha_turno:%Y-%m-%d}", "turno": turno, "horas": round(horas, 1),
+        "lineas": resultado, "tarimas": tot_tarimas,
+        "libras": numero_limpio(round(tot_lb, 3)), "toneladas": round(tot_lb * LB_A_TON, 3),
+    }
+
+
+def turno_anterior(momento=None):
+    """(fecha_turno, turno) del turno que acaba de terminar."""
+    momento = momento or datetime.now()
+    return inicio_turno(inicio_turno(momento) - timedelta(minutes=1)).date(), turno_actual(
+        inicio_turno(momento) - timedelta(minutes=1))
+
+
+def por_completar(linea, presentacion):
+    """Tarimas incompletas de turnos anteriores (últimos 2 días) de este producto en esta
+    línea, que el turno que corre puede terminar de llenar."""
+    if not presentacion or presentacion["unidad"] == "tote":
+        return []
+    desde = inicio_turno(datetime.now())
+    with db.conectar() as con:
+        filas = con.execute(
+            """SELECT t.folio, t.numero_pallet, t.turno, t.fecha_turno, t.fardos, t.bolsas,
+                      pr.unidad, pr.fardos_por_tarima, pr.bolsas_por_fardo, t.presentacion
+               FROM tarimas t JOIN presentaciones pr ON pr.id = t.presentacion_id
+               WHERE t.linea_id = %s AND t.presentacion_id = %s AND t.estado = 'OK'
+                 AND NOT t.completa AND t.completada_por = ''
+                 AND t.fecha_hora < %s AND t.fecha_hora >= %s
+               ORDER BY t.id""",
+            (linea["id"], presentacion["id"], desde, desde - timedelta(days=2)),
+        ).fetchall()
+    for t in filas:
+        es_bin = t["unidad"] == "bin"
+        t["lleva"] = t["bolsas"] if es_bin else t["fardos"]
+        t["total"] = t["bolsas_por_fardo"] if es_bin else t["fardos_por_tarima"]
+        t["palabra"] = "bolsas" if es_bin or t["unidad"] == "bolsa" else "cajas" if t["unidad"] == "caja" else "fardos"
+    return filas
+
+
+def completar_tarima(folio, persona):
+    """El turno que corre termina de llenar una tarima incompleta de un turno anterior.
+
+    La tarima conserva su folio, número y lote; queda completa y se reimprime.
+    Lo que se agregó queda a nombre de este turno (para el SAP de cada turno).
+    """
+    import checklists
+    ahora = datetime.now()
+    with db.conectar() as con:
+        t = con.execute(
+            """SELECT t.*, pr.unidad, pr.fardos_por_tarima, pr.bolsas_por_fardo, l.codigo AS linea_codigo
+               FROM tarimas t JOIN presentaciones pr ON pr.id = t.presentacion_id
+               JOIN lineas l ON l.id = t.linea_id WHERE t.folio = %s""",
+            (folio,),
+        ).fetchone()
+    if t is None or t["estado"] != "OK":
+        raise ErrorRegistro("La tarima no existe o está anulada")
+    if t["completa"] or t["completada_por"]:
+        raise ErrorRegistro("Esa tarima ya está completa")
+    if t["unidad"] == "tote":
+        raise ErrorRegistro("Los totes no se completan")
+    if t["fecha_hora"] >= inicio_turno(ahora):
+        raise ErrorRegistro("Esa tarima es de este turno; corrígela desde Tarimas")
+    linea = linea_por_codigo(t["linea_codigo"])
+    if linea["presentacion_activa_id"] != t["presentacion_id"]:
+        raise ErrorRegistro("La línea no está corriendo ese producto en este turno")
+    with db.conectar() as con:
+        activa = con.execute("SELECT * FROM presentaciones WHERE id = %s", (t["presentacion_id"],)).fetchone()
+    faltan = faltantes_corrida(linea, activa)
+    if faltan:
+        raise ErrorRegistro("Todavía no se puede imprimir. Falta: " + "; ".join(faltan))
+    if not checklists.persona_activa("montacargas", persona):
+        raise ErrorRegistro("Falta el checklist de arranque del montacargas de este turno.")
+
+    total = t["bolsas_por_fardo"] if t["unidad"] == "bin" else t["fardos_por_tarima"]
+    turno = turno_actual(ahora)
+    corregida = corregir_tarimas(
+        [folio], {"fardos": str(total)},
+        f"Completada en el turno {turno} por {persona}", usuario=persona,
+    )[0]
+    with db.conectar() as con:
+        despues = con.execute("SELECT fardos, libras FROM tarimas WHERE folio = %s", (folio,)).fetchone()
+        con.execute(
+            """UPDATE tarimas SET completada_por = %s, completada_fecha_turno = %s, completada_turno = %s,
+                      fardos_complemento = %s, libras_complemento = %s WHERE folio = %s""",
+            (persona, inicio_turno(ahora).date(), turno,
+             despues["fardos"] - t["fardos"], despues["libras"] - t["libras"], folio),
+        )
+    return corregida

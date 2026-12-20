@@ -1,0 +1,94 @@
+{# Números del turno en el cierre: para el SAP y para la entrega de turno #}
+{% set r = cierre.resumen %}
+{% macro tabla_sap(productos) %}
+  <table class="tabla-sap">
+    <thead><tr><th>Producto</th><th>SAP</th><th class="num">Tarimas</th><th class="num">Paquetes<br><small>(entrada)</small></th><th class="num">Toneladas<br><small>(salida)</small></th></tr></thead>
+    <tbody>
+    {% for p in productos %}
+      <tr><td>{{ p.presentacion }}{% if p.completadas %}<br><small>+{{ p.completadas }} completada{{ "s" if p.completadas != 1 }} del turno anterior</small>{% endif %}</td>
+        <td>{{ p.codigo_sap }}</td><td class="num">{{ p.tarimas }}</td>
+        <td class="num"><b>{{ "{:,}".format(p.paquetes) }}</b></td>
+        <td class="num"><b>{{ "{:,.3f}".format(p.toneladas) }}</b></td></tr>
+    {% else %}
+      <tr><td colspan="5">Sin producción en este turno.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+{% endmacro %}
+
+<section class="cierre">
+{% if rol == "operador" %}
+  {% set l = r.lineas[0] if r.lineas else None %}
+  <h2>Tu turno en números</h2>
+  {% if l %}
+    {% if l.meta %}
+      <div class="cierre-meta {{ l.pct|cumplimiento_clase }}">
+        <b>{{ l.hechas_meta }}/{{ l.meta }}</b> {{ "totes" if l.productos and l.productos[0].unidad == "tote" else "tarimas" }} · <b>{{ l.pct }}%</b> de la meta
+        · {{ l.por_hora }} por hora
+      </div>
+    {% endif %}
+    <p class="cierre-titulo">Para el SAP (toneladas métricas)</p>
+    {{ tabla_sap(l.productos) }}
+    {% if l.pendientes %}
+      <div class="aviso">
+        <b>Tarimas incompletas:</b> el siguiente turno las completa.
+        <ul>{% for t in l.pendientes %}<li>{{ t.presentacion }} · tarima {{ t.numero }} · lleva {{ t.lleva }} de {{ t.total }} {{ t.palabra }}</li>{% endfor %}</ul>
+      </div>
+    {% endif %}
+    {% if l.meta and l.hechas_meta < l.meta %}
+      <label class="ck-comentarios">No se llegó a la meta: ¿cuál fue el motivo principal?
+        <select id="ck-motivo">
+          <option value="">Escoge el motivo…</option>
+          {% for m in cierre.motivos %}<option>{{ m }}</option>{% endfor %}
+        </select></label>
+    {% endif %}
+  {% else %}
+    <p class="nota">Sin producción registrada en este turno.</p>
+  {% endif %}
+
+{% else %}
+  <h2>Reporte final del turno {{ r.turno|turno_chip }}</h2>
+  {% set p = cierre.pendientes %}
+  {% if p.lineas or p.montacargas %}
+    <div class="aviso aviso-alerta">
+      <b>Falta cerrar:</b>
+      <ul>
+        {% for l in p.lineas %}<li>{{ l.nombre }} ({{ l.estado|lower }}){% if l.operador %} · {{ l.operador }}{% endif %}</li>{% endfor %}
+        {% for m in p.montacargas %}<li>Montacargas · {{ m }}</li>{% endfor %}
+      </ul>
+      Pide que hagan su cierre. Si no se puede, explica en comentarios por qué.
+    </div>
+  {% else %}
+    <p class="aviso">Todas las líneas y montacargas ya hicieron su cierre.</p>
+  {% endif %}
+
+  <div class="cierre-totales">
+    <div><span>Tarimas</span><b>{{ r.tarimas }}</b></div>
+    <div><span>Toneladas</span><b>{{ "{:,.2f}".format(r.toneladas) }}</b></div>
+  </div>
+
+  <p class="cierre-titulo">Desempeño por línea y operador</p>
+  <table class="tabla-sap">
+    <thead><tr><th>Línea</th><th>Operador</th><th class="num">Meta</th><th class="num">Tarimas/h</th><th class="num">Ton</th><th class="num">Incompl.</th><th>Motivo</th></tr></thead>
+    <tbody>
+    {% for l in r.lineas %}
+      <tr><td>{{ l.nombre }}{% if not l.cerrada %} <span class="chip chip-esp">sin cierre</span>{% endif %}</td>
+        <td>{{ l.operador or "—" }}</td>
+        <td class="num">{% if l.meta %}<span class="pct {{ l.pct|cumplimiento_clase }}">{{ l.hechas_meta }}/{{ l.meta }} · {{ l.pct }}%</span>{% else %}—{% endif %}</td>
+        <td class="num">{{ l.por_hora }}</td>
+        <td class="num">{{ "{:,.2f}".format(l.toneladas) }}</td>
+        <td class="num">{{ l.incompletas or "—" }}</td>
+        <td>{{ l.motivo or "—" }}{% if l.comentarios %}<br><small>{{ l.comentarios }}</small>{% endif %}</td></tr>
+    {% else %}
+      <tr><td colspan="7">Sin producción en este turno.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+
+  <p class="cierre-titulo">Para el SAP (toneladas métricas)</p>
+  {% for l in r.lineas if l.productos %}
+    <p class="cierre-linea">{{ l.nombre }}</p>
+    {{ tabla_sap(l.productos) }}
+  {% endfor %}
+{% endif %}
+</section>

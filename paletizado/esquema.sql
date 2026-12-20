@@ -268,3 +268,18 @@ DROP INDEX IF EXISTS tarimas_pallet_turno_idx;
 CREATE UNIQUE INDEX IF NOT EXISTS tarimas_pallet_producto_turno_idx
     ON tarimas (linea_id, fecha_turno, turno, presentacion_id, numero_pallet)
     WHERE numero_pallet IS NOT NULL;
+
+-- ---------------------------------------------------------------------------
+-- Versión 16: cierres con números
+-- ---------------------------------------------------------------------------
+-- Motivo por el que no se llegó a la meta (cierre de línea) y la foto del
+-- resumen del turno en el momento del cierre (para la entrega de turno).
+ALTER TABLE checklists ADD COLUMN IF NOT EXISTS motivo  TEXT NOT NULL DEFAULT '';
+ALTER TABLE checklists ADD COLUMN IF NOT EXISTS resumen JSONB;
+-- Tarima incompleta que el siguiente turno terminó de llenar: cuánto puso
+-- ese turno, para que cada turno reporte al SAP solo lo que hizo.
+ALTER TABLE tarimas ADD COLUMN IF NOT EXISTS completada_por         TEXT NOT NULL DEFAULT '';
+ALTER TABLE tarimas ADD COLUMN IF NOT EXISTS completada_fecha_turno DATE;
+ALTER TABLE tarimas ADD COLUMN IF NOT EXISTS completada_turno       SMALLINT;
+ALTER TABLE tarimas ADD COLUMN IF NOT EXISTS fardos_complemento     INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE tarimas ADD COLUMN IF NOT EXISTS libras_complemento     NUMERIC(12, 3) NOT NULL DEFAULT 0;
