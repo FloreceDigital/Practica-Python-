@@ -105,10 +105,7 @@ ALTER TABLE tarimas ADD COLUMN IF NOT EXISTS supervisor          TEXT NOT NULL D
 ALTER TABLE tarimas ADD COLUMN IF NOT EXISTS estibadores         TEXT NOT NULL DEFAULT '';
 ALTER TABLE tarimas ADD COLUMN IF NOT EXISTS comentarios         TEXT NOT NULL DEFAULT '';
 
--- Un número de tarima no se repite dentro del mismo turno de la misma línea
-CREATE UNIQUE INDEX IF NOT EXISTS tarimas_pallet_turno_idx
-    ON tarimas (linea_id, fecha_turno, turno, numero_pallet)
-    WHERE numero_pallet IS NOT NULL;
+-- (El índice que evita números de tarima repetidos está en la versión 15.)
 
 -- ---------------------------------------------------------------------------
 -- Versión 3: correcciones de tarimas (mismo número, dato corregido)
@@ -263,3 +260,11 @@ ALTER TABLE lineas ADD COLUMN IF NOT EXISTS meta_turno INTEGER NOT NULL DEFAULT 
 -- ---------------------------------------------------------------------------
 -- Versión 14: el supervisor también asigna qué montacarguista atiende cada línea.
 ALTER TABLE lineas ADD COLUMN IF NOT EXISTS montacarguista_asignado TEXT NOT NULL DEFAULT '';
+
+-- ---------------------------------------------------------------------------
+-- Versión 15: cada producto lleva su propia numeración en el turno, igual que
+-- su pestaña del Control de producción (40 tarimas de 10/4 y el bin 1 de 350/4).
+DROP INDEX IF EXISTS tarimas_pallet_turno_idx;
+CREATE UNIQUE INDEX IF NOT EXISTS tarimas_pallet_producto_turno_idx
+    ON tarimas (linea_id, fecha_turno, turno, presentacion_id, numero_pallet)
+    WHERE numero_pallet IS NOT NULL;

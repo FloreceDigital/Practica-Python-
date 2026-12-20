@@ -665,12 +665,13 @@ def registrar_tarima(codigo_linea, presentacion_id, fardos=None,
         if p["unidad"] != "tote":
             peso = bolsas * p["libras_por_bolsa"]
 
-        # Número de tarima del turno: el más alto del turno + 1.
+        # Número de tarima del turno: el más alto del turno + 1, por producto
+        # (cada producto tiene su pestaña en el Control de producción).
         # Las anuladas cuentan, para que nunca se repita un número ya impreso.
         numero_pallet = con.execute(
             """SELECT coalesce(max(numero_pallet), 0) + 1 AS n FROM tarimas
-               WHERE linea_id = %s AND fecha_turno = %s AND turno = %s""",
-            (linea["id"], fecha_turno, turno),
+               WHERE linea_id = %s AND fecha_turno = %s AND turno = %s AND presentacion_id = %s""",
+            (linea["id"], fecha_turno, turno, p["id"]),
         ).fetchone()["n"]
 
         numero = linea["ultimo_folio"] + 1
@@ -809,16 +810,16 @@ def corregir_tarimas(folios, cambios, motivo, usuario=""):
     return corregidas
 
 
-def ultima_reciente(codigo_linea, segundos=60):
+def ultima_reciente(codigo_linea, segundos=60, presentacion_id=None):
     """Si en la línea se registró una tarima hace menos de `segundos`, regresa su número
     y hace cuántos segundos fue. Sirve para avisar en la tablet de una posible repetida."""
     with db.conectar() as con:
         fila = con.execute(
             """SELECT t.numero_pallet, extract(epoch FROM (now()::timestamp - t.fecha_hora)) AS hace
                FROM tarimas t JOIN lineas l ON l.id = t.linea_id
-               WHERE l.codigo = %s AND t.estado = 'OK'
+               WHERE l.codigo = %s AND t.estado = 'OK' AND (%s::int IS NULL OR t.presentacion_id = %s)
                ORDER BY t.id DESC LIMIT 1""",
-            (codigo_linea,),
+            (codigo_linea, presentacion_id, presentacion_id),
         ).fetchone()
     if fila and 0 <= fila["hace"] < segundos:
         return {"numero_pallet": fila["numero_pallet"], "segundos": int(fila["hace"])}

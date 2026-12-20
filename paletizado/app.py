@@ -833,7 +833,8 @@ def api_registrar():
     fardos = datos.get("fardos")
     # Aviso de posible tarima repetida: si se imprimió otra hace menos de 60 s, se pide confirmar
     if not datos.get("confirmar_duplicado"):
-        reciente = registro.ultima_reciente(str(datos.get("linea", "")), 60)
+        reciente = registro.ultima_reciente(str(datos.get("linea", "")), 60,
+                                           int(datos.get("presentacion_id") or 0) or None)
         if reciente:
             return jsonify(duplicado=True, **reciente), 409
     try:

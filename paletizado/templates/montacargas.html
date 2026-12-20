@@ -238,8 +238,8 @@
         const datos = await r.json();
         if (r.status === 409 && datos.duplicado) {
           // El servidor avisa que se acaba de imprimir otra tarima en esta línea
-          $("aviso-duplicado-texto").textContent = "Acabas de imprimir " + (seleccion.unidad === "tote" ? "el super sack " : "la tarima ") + datos.numero_pallet +
-            " hace " + datos.segundos + (datos.segundos === 1 ? " segundo" : " segundos") + (seleccion.unidad === "tote" ? ". ¿Es otro?" : ". ¿Es otra tarima?");
+          $("aviso-duplicado-texto").textContent = "Acabas de imprimir " + (seleccion.unidad === "tote" ? "el super sack " : seleccion.unidad === "bin" ? "el bin " : "la tarima ") + datos.numero_pallet +
+            " hace " + datos.segundos + (datos.segundos === 1 ? " segundo" : " segundos") + (seleccion.unidad === "tote" || seleccion.unidad === "bin" ? ". ¿Es otro?" : ". ¿Es otra tarima?");
           ver("conf-completa", false); ver("conf-incompleta", false); ver("aviso-duplicado", true);
           return;
         }
@@ -281,7 +281,8 @@
     // Paso 3
     function mostrarListo(t, error) {
       ultimo = t.folio;
-      $("listo-folio").textContent = t.unidad === "tote" ? "Super sack " + t.numero_pallet + " listo" : "Tarima " + t.numero_pallet + " lista";
+      $("listo-folio").textContent = t.unidad === "tote" ? "Super sack " + t.numero_pallet + " listo"
+        : t.unidad === "bin" ? "Bin " + t.numero_pallet + " listo" : "Tarima " + t.numero_pallet + " lista";
       $("listo-detalle").textContent =
         t.presentacion + " · Lote " + t.lote + " · " + cantidadTexto(t) + " · " + t.libras + " lb";
       $("listo-error").textContent = error || "";
