@@ -1599,3 +1599,119 @@ def completar_tarima(folio, persona):
              despues["fardos"] - t["fardos"], despues["libras"] - t["libras"], folio),
         )
     return corregida
+
+
+# --- Desempeño por operador (KPIs) ---------------------------------------------
+
+def _kpis_de(filas):
+    """Suma un grupo de filas turno-línea-operador y saca sus KPIs."""
+    tarimas = sum(f["tarimas"] for f in filas)
+    libras = sum(f["libras"] for f in filas)
+    horas = sum(f["horas"] for f in filas)
+    meta = sum(f["meta"] for f in filas if f["meta"])
+    hechas = sum(f["hechas_meta"] for f in filas if f["meta"])
+    incompletas = sum(f["incompletas"] for f in filas)
+    return {
+        "turnos": len(filas),
+        "tarimas": tarimas,
+        "toneladas": round(libras * LB_A_TON, 2),
+        "por_hora": round(tarimas / horas, 1) if horas else 0,
+        "meta": meta, "hechas_meta": hechas,
+        "pct": round(100 * hechas / meta) if meta else None,
+        "turnos_con_meta": sum(1 for f in filas if f["meta"]),
+        "incompletas": incompletas,
+        "pct_incompletas": round(100 * incompletas / tarimas, 1) if tarimas else 0,
+    }
+
+
+def _filas_desempeno(desde, hasta, linea=None, turno=None):
+    """Una fila por turno, línea y operador: tarimas, libras, horas y meta del cierre."""
+    condiciones, params = ["t.estado = 'OK'", "t.fecha_turno BETWEEN %s AND %s"], [desde, hasta]
+    if linea:
+        condiciones.append("l.codigo = %s"); params.append(linea)
+    if turno:
+        condiciones.append("t.turno = %s"); params.append(turno)
+    with db.conectar() as con:
+        filas = con.execute(
+            f"""SELECT t.fecha_turno, t.turno, t.linea_id, l.nombre AS linea, l.codigo,
+                       coalesce(nullif(trim(t.operador_produccion), ''), 'Sin operador') AS operador,
+                       count(*) AS tarimas, sum(t.libras - t.libras_complemento) AS libras,
+                       count(*) FILTER (WHERE NOT t.completa OR t.completada_por <> '') AS incompletas
+                FROM tarimas t JOIN lineas l ON l.id = t.linea_id
+                WHERE {' AND '.join(condiciones)}
+                GROUP BY 1, 2, 3, 4, 5, 6""",
+            params,
+        ).fetchall()
+        cierres = {
+            (c["fecha_turno"], c["turno"], c["linea_id"]): c for c in con.execute(
+                """SELECT DISTINCT ON (fecha_turno, turno, linea_id) fecha_turno, turno, linea_id, motivo,
+                          coalesce((resumen->'lineas'->0->>'meta')::int, 0) AS meta,
+                          coalesce((resumen->'lineas'->0->>'hechas_meta')::int, 0) AS hechas_meta,
+                          resumen->'lineas'->0->>'operador' AS operador
+                   FROM checklists WHERE rol = 'operador' AND tipo = 'cierre'
+                     AND fecha_turno BETWEEN %s AND %s
+                   ORDER BY fecha_turno, turno, linea_id, id DESC""",
+                (desde, hasta),
+            ).fetchall()
+        }
+    ahora = datetime.now()
+    # Si en un turno y línea trabajaron dos operadores, la meta va con el que hizo el cierre
+    principal = {}
+    for f in filas:
+        k = (f["fecha_turno"], f["turno"], f["linea_id"])
+        if k not in principal or f["tarimas"] > principal[k]["tarimas"]:
+            principal[k] = f
+    for f in filas:
+        k = (f["fecha_turno"], f["turno"], f["linea_id"])
+        c = cierres.get(k)
+        dueno = c and c["operador"] and " ".join(c["operador"].split()).lower() == " ".join(f["operador"].split()).lower()
+        lleva_meta = c and (dueno or (not (c and c["operador"]) and principal[k] is f))
+        f["libras"] = float(f["libras"] or 0)
+        f["horas"] = _horas_turno(f["fecha_turno"], f["turno"], ahora)
+        f["meta"] = c["meta"] if lleva_meta else 0
+        f["hechas_meta"] = c["hechas_meta"] if lleva_meta else 0
+        f["motivo"] = c["motivo"] if lleva_meta else ""
+    return filas
+
+
+def datos_desempeno(dias=30, linea=None, turno=None, operador=None):
+    """Todo lo de la pantalla de Desempeño: KPIs, ranking de operadores, tendencia y motivos."""
+    from collections import Counter, defaultdict
+    hoy = inicio_turno(datetime.now()).date()
+    desde = hoy - timedelta(days=dias - 1)
+    filas = _filas_desempeno(desde, hoy, linea, turno)
+    antes = _filas_desempeno(desde - timedelta(days=dias), desde - timedelta(days=1), linea, turno)
+
+    por_operador = defaultdict(list)
+    for f in filas:
+        por_operador[f["operador"]].append(f)
+    ranking = []
+    for nombre, grupo in por_operador.items():
+        k = _kpis_de(grupo)
+        motivos = Counter(f["motivo"] for f in grupo if f["motivo"])
+        ranking.append({**k, "operador": nombre,
+                        "lineas": sorted({f["linea"] for f in grupo}),
+                        "motivo_top": motivos.most_common(1)[0][0] if motivos else ""})
+    ranking.sort(key=lambda r: (r["pct"] is None, -(r["pct"] or 0), -r["toneladas"]))
+
+    elegidas = [f for f in filas if not operador or f["operador"] == operador]
+    por_dia = defaultdict(list)
+    for f in elegidas:
+        por_dia[f["fecha_turno"]].append(f)
+    dias_lista = [desde + timedelta(days=i) for i in range(dias)]
+    tendencia = []
+    for d in dias_lista:
+        k = _kpis_de(por_dia.get(d, []))
+        tendencia.append({"dia": f"{d:%d/%m}", "pct": k["pct"], "toneladas": k["toneladas"], "tarimas": k["tarimas"]})
+
+    motivos = Counter(f["motivo"] for f in elegidas if f["motivo"])
+    return {
+        "dias": dias, "desde": f"{desde:%d/%m/%Y}", "hasta": f"{hoy:%d/%m/%Y}",
+        "kpi": _kpis_de(elegidas),
+        "kpi_antes": _kpis_de([f for f in antes if not operador or f["operador"] == operador]),
+        "ranking": ranking,
+        "tendencia": tendencia,
+        "motivos": [{"motivo": m, "veces": n} for m, n in motivos.most_common()],
+        "operador": operador or "",
+        "ficha": next((r for r in ranking if r["operador"] == operador), None),
+    }

@@ -77,7 +77,7 @@ PUBLICAS = {"entrar", "salir", "static"}
 AREA = {
     "inicio": None, "mi_clave": None, "api_sesion": None, "elegir_puesto": None,
     "menu": "supervisor", "accesos": "supervisor", "consultar_tarimas": "supervisor",
-    "graficas": "supervisor", "api_graficas": "supervisor", "api_version_linea": None, "etiqueta": None,
+    "graficas": "supervisor", "api_graficas": "supervisor", "desempeno": "supervisor", "api_version_linea": None, "etiqueta": None,
     "api_checklist": None,  # se revisa adentro según el checklist
     "montacargas": "montacargas", "api_registrar": "montacargas", "api_reimprimir": "montacargas", "api_completar": "montacargas",
     "operador": "operador", "operador_sin_linea": "operador", "api_corregir": "operador",
@@ -106,6 +106,7 @@ def _pestanas(u):
             ("Asignar líneas", "/supervisor", {"supervisor", "checklist:supervisor"}),
             ("Tarimas", "/tarimas", {"consultar_tarimas"}),
             ("Gráficas", "/graficas", {"graficas"}),
+            ("Desempeño", "/desempeno", {"desempeno"}),
             ("Resumen y Excel", "/resumen", {"resumen"}),
             ("Pantallas de línea", url_for("elegir_linea", puesto="operador"),
              {"elegir_linea", "operador", "montacargas", "checklist:operador", "checklist:montacargas"}),
@@ -812,6 +813,22 @@ def graficas():
     datos = registro.datos_graficas(dias, linea or None)
     return render_template("graficas.html", datos=datos, dias=dias, linea=linea,
                            todas=registro.lineas(), turno=registro.resumen_turno()[0])
+
+
+@app.route("/desempeno")
+def desempeno():
+    """KPIs por operador: cumplimiento de meta, toneladas, ritmo, incompletas y motivos."""
+    dias = request.args.get("dias", "30")
+    dias = int(dias) if dias in ("1", "7", "30", "90") else 30
+    linea = request.args.get("linea", "")
+    turno = registro._turno_valido(request.args.get("turno"))
+    operador = request.args.get("operador", "").strip()
+    datos = registro.datos_desempeno(dias, linea or None, turno, operador or None)
+    if operador and not datos["ficha"]:
+        operador = ""
+        datos = registro.datos_desempeno(dias, linea or None, turno, None)
+    return render_template("desempeno.html", d=datos, dias=dias, linea=linea, turno=turno,
+                           operador=operador, todas=registro.lineas())
 
 
 @app.route("/api/graficas")

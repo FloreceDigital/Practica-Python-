@@ -1,0 +1,317 @@
+{% extends "base.html" %}
+{% block titulo %}Desempeño de operadores{% endblock %}
+{% block barra %}
+  <h1>Desempeño</h1>
+  <span class="dato">{{ d.desde }} – {{ d.hasta }}</span>
+{% endblock %}
+
+{% macro estado(pct) -%}
+  {%- if pct is none -%}<span class="estado estado-sin">— Sin meta</span>
+  {%- elif pct >= 90 -%}<span class="estado estado-ok">✓ Cumple</span>
+  {%- elif pct >= 60 -%}<span class="estado estado-medio">! En riesgo</span>
+  {%- else -%}<span class="estado estado-bajo">✕ Bajo</span>{%- endif -%}
+{%- endmacro %}
+
+{# Cambio contra el periodo anterior. menos_es_mejor: para incompletas #}
+{% macro cambio(ahora, antes, unidad="%", puntos=False, menos_es_mejor=False) -%}
+  {%- if antes is not none and ahora is not none and (antes or puntos) -%}
+    {%- set dif = (ahora - antes) if puntos else ((ahora - antes) / antes * 100) -%}
+    {%- set bueno = (dif <= 0) if menos_es_mejor else (dif >= 0) -%}
+    {%- if dif|abs < 0.5 -%}<span class="cambio igual">= igual que antes</span>
+    {%- elif not puntos and dif|abs > 300 -%}<span class="cambio {{ 'sube' if bueno else 'baja' }}">{{ "▲ más de 3 veces" if dif > 0 else "▼ mucho menos" }} <small>vs. periodo anterior</small></span>
+    {%- else -%}<span class="cambio {{ 'sube' if bueno else 'baja' }}">{{ "▲" if dif > 0 else "▼" }} {{ "{:,.0f}".format(dif|abs) }}{{ " pts" if puntos else "%" }} <small>vs. periodo anterior</small></span>{%- endif -%}
+  {%- endif -%}
+{%- endmacro %}
+
+{% block contenido %}
+{% set k, ka = d.kpi, d.kpi_antes %}
+{% set q = {"dias": dias, "linea": linea, "turno": turno or "", "operador": operador} %}
+<div class="graficas desempeno">
+
+  <form class="filtros-graf" method="get">
+    <div class="segmentado" role="group" aria-label="Periodo">
+      {% for v, txt in ((1, "Hoy"), (7, "7 días"), (30, "30 días"), (90, "90 días")) %}
+        <button type="submit" name="dias" value="{{ v }}" class="{{ 'activa' if v == dias }}">{{ txt }}</button>
+      {% endfor %}
+    </div>
+    <input type="hidden" name="dias" value="{{ dias }}">
+    <label class="filtro-linea">Línea
+      <select name="linea" onchange="this.form.submit()">
+        <option value="">Todas</option>
+        {% for l in todas %}<option value="{{ l.codigo }}" {{ "selected" if l.codigo == linea }}>{{ l.nombre }}</option>{% endfor %}
+      </select></label>
+    <label class="filtro-linea">Turno
+      <select name="turno" onchange="this.form.submit()">
+        <option value="">Todos</option>
+        {% for t in (1, 2, 3) %}<option value="{{ t }}" {{ "selected" if t == turno }}>Turno {{ t }}</option>{% endfor %}
+      </select></label>
+    <label class="filtro-linea">Operador
+      <select name="operador" onchange="this.form.submit()">
+        <option value="">Todos</option>
+        {% for r in d.ranking %}<option {{ "selected" if r.operador == operador }}>{{ r.operador }}</option>{% endfor %}
+      </select></label>
+  </form>
+
+  {% if d.ficha %}
+    {% set f = d.ficha %}
+    <section class="ficha">
+      <div class="ficha-avatar" aria-hidden="true">{{ f.operador[:1]|upper }}</div>
+      <div class="ficha-datos">
+        <h2>{{ f.operador }}</h2>
+        <p>{{ f.lineas|join(", ") }} · {{ f.turnos }} turno{{ "s" if f.turnos != 1 }}{% if f.motivo_top %} · motivo más frecuente: <b>{{ f.motivo_top }}</b>{% endif %}</p>
+      </div>
+      {{ estado(f.pct) }}
+      <a class="boton secundario" href="{{ url_for('desempeno', dias=dias, linea=linea or None, turno=turno or None) }}">Ver a todos</a>
+    </section>
+  {% endif %}
+
+  <div class="kpis">
+    <div class="kpi kpi-meta {{ k.pct|cumplimiento_clase }}">
+      <span class="kpi-lbl">Cumplimiento de meta</span>
+      <span class="kpi-num">{{ k.pct if k.pct is not none else "—" }}<small>{{ "%" if k.pct is not none }}</small></span>
+      {% if k.pct is not none %}
+        <div class="kpi-barra" role="img" aria-label="{{ k.pct }}% de la meta"><i style="width: {{ [k.pct, 100]|min }}%"></i><b style="left: 90%"></b></div>
+        <span class="kpi-sub">{{ estado(k.pct) }} {{ k.hechas_meta }}/{{ k.meta }} en {{ k.turnos_con_meta }} turno{{ "s" if k.turnos_con_meta != 1 }}</span>
+        {{ cambio(k.pct, ka.pct, puntos=True) }}
+      {% else %}
+        <span class="kpi-sub">Aparece cuando hay cierres de línea con meta.</span>
+      {% endif %}
+    </div>
+    <div class="kpi">
+      <span class="kpi-lbl">Toneladas producidas</span>
+      <span class="kpi-num">{{ "{:,.1f}".format(k.toneladas) }}<small> t</small></span>
+      <span class="kpi-sub">{{ "{:,}".format(k.tarimas) }} tarimas · {{ k.turnos }} turno-línea{{ "s" if k.turnos != 1 }}</span>
+      {{ cambio(k.toneladas, ka.toneladas) }}
+    </div>
+    <div class="kpi">
+      <span class="kpi-lbl">Ritmo</span>
+      <span class="kpi-num">{{ k.por_hora }}<small> tarimas/h</small></span>
+      <span class="kpi-sub">Promedio por hora de turno</span>
+      {{ cambio(k.por_hora, ka.por_hora) }}
+    </div>
+    <div class="kpi">
+      <span class="kpi-lbl">Tarimas incompletas</span>
+      <span class="kpi-num">{{ k.pct_incompletas }}<small>%</small></span>
+      <span class="kpi-sub">{{ k.incompletas }} de {{ k.tarimas }} tarimas</span>
+      {{ cambio(k.pct_incompletas, ka.pct_incompletas, puntos=True, menos_es_mejor=True) }}
+    </div>
+  </div>
+
+  {% set con_meta = d.ranking|rejectattr("pct", "none")|list %}
+  {% if not operador %}
+  <section class="graf-panel ancho">
+    <div class="graf-cab"><h2>Ranking de operadores</h2><span class="ayuda">% de la meta en el periodo · toca un nombre para ver su ficha</span></div>
+    {% if con_meta %}
+      <div class="leyenda">
+        <span><i style="background: var(--st-ok)"></i>✓ Cumple (90 % o más)</span>
+        <span><i style="background: var(--st-medio)"></i>! En riesgo (60–89 %)</span>
+        <span><i style="background: var(--st-bajo)"></i>✕ Bajo (menos de 60 %)</span>
+        <span><i class="linea-ref"></i>Meta 100 %</span>
+      </div>
+      <div class="lienzo" style="height: {{ 60 + con_meta|length * 46 }}px"><canvas id="g-ranking" role="img" aria-label="Porcentaje de la meta por operador"></canvas></div>
+    {% else %}
+      <p class="vacio">Todavía no hay cierres de línea con meta en este periodo. El ranking aparece cuando el supervisor pone la meta y los operadores hacen su cierre.</p>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  <div class="graf-fila">
+    <section class="graf-panel">
+      <div class="graf-cab"><h2>Tendencia del cumplimiento</h2><span class="ayuda">{{ operador or "Todos los operadores" }} · % de la meta por día · línea punteada: 90 %</span></div>
+      <div class="lienzo"><canvas id="g-tendencia" role="img" aria-label="Cumplimiento de meta por día"></canvas></div>
+    </section>
+    <section class="graf-panel">
+      <div class="graf-cab"><h2>¿Por qué no se llegó a la meta?</h2><span class="ayuda">Motivos de los cierres de línea</span></div>
+      {% if d.motivos %}
+        <div class="lienzo" style="height: {{ 60 + d.motivos|length * 52 }}px"><canvas id="g-motivos" role="img" aria-label="Motivos por los que no se llegó a la meta"></canvas></div>
+      {% else %}
+        <p class="vacio">Sin motivos registrados: en el periodo se llegó a la meta o no hubo cierres con meta. 👍</p>
+      {% endif %}
+    </section>
+  </div>
+
+  <section class="graf-panel ancho">
+    <div class="graf-cab"><h2>Tabla de operadores</h2><span class="ayuda">Toca un encabezado para ordenar · toca un renglón para ver la ficha</span></div>
+    <div class="tabla-envoltura"><table class="tabla-op" id="tabla-op">
+      <thead><tr>
+        <th data-tipo="txt">Operador</th><th data-tipo="txt">Líneas</th><th class="num" data-tipo="num">Turnos</th>
+        <th class="num" data-tipo="num">Tarimas</th><th class="num" data-tipo="num">Toneladas</th>
+        <th class="num" data-tipo="num">Tarimas/h</th><th data-tipo="num">Meta</th>
+        <th class="num" data-tipo="num">Incompletas</th><th data-tipo="txt">Motivo frecuente</th>
+      </tr></thead>
+      <tbody>
+      {% for r in d.ranking %}
+        <tr class="{{ 'elegido' if r.operador == operador }}" data-operador="{{ r.operador }}" tabindex="0">
+          <td><b>{{ r.operador }}</b></td><td>{{ r.lineas|join(", ") }}</td>
+          <td class="num">{{ r.turnos }}</td><td class="num">{{ "{:,}".format(r.tarimas) }}</td>
+          <td class="num">{{ "{:,.1f}".format(r.toneladas) }}</td><td class="num">{{ r.por_hora }}</td>
+          <td data-valor="{{ r.pct if r.pct is not none else -1 }}">
+            {% if r.pct is not none %}<span class="meta-celda {{ r.pct|cumplimiento_clase }}"><span class="barrita"><i style="width: {{ [r.pct, 100]|min }}%"></i></span><b>{{ r.pct }}%</b></span>
+            {% else %}<span class="tenue">—</span>{% endif %}</td>
+          <td class="num" data-valor="{{ r.pct_incompletas }}">{{ r.pct_incompletas }}%</td>
+          <td>{{ r.motivo_top or "—" }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="9">Sin tarimas en el periodo.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+  </section>
+
+  <p class="nota">Toneladas métricas. Cada turno cuenta lo que produjo; si una tarima incompleta la terminó el siguiente turno, lo que agregó cuenta para ese turno. El % de la meta sale de los cierres de línea; el ritmo usa 8 horas por turno (el turno que corre, las horas que lleva).</p>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='vendor/chart.umd.js') }}"></script>
+<script>
+(function () {
+  const D = {{ d|tojson }};
+  const FILTROS = {{ {"dias": dias, "linea": linea, "turno": turno or "", "operador": operador}|tojson }};
+  const FONDO = "#1b221d", REJILLA = "rgba(255,255,255,.07)", TENUE = "#a3ada5", TEXTO = "#f3f5f2";
+  const ST = { ok: "#2fb36a", medio: "#d9a020", bajo: "#ff7a7e" };
+  const estadoDe = (p) => p >= 90 ? "ok" : p >= 60 ? "medio" : "bajo";
+  const ICONO = { ok: "✓ Cumple", medio: "! En riesgo", bajo: "✕ Bajo" };
+  const irA = (operador) => {
+    const p = new URLSearchParams({ ...FILTROS, operador });
+    for (const [c, v] of [...p]) if (!v) p.delete(c);
+    location.search = p.toString();
+  };
+
+  const angosto = window.innerWidth < 600;
+  // Etiquetas largas en varios renglones (no se cortan)
+  const partir = (texto, max) => {
+    const renglones = []; let actual = "";
+    for (const palabra of String(texto).split(" ")) {
+      if ((actual + " " + palabra).trim().length > max && actual) { renglones.push(actual); actual = palabra; }
+      else actual = (actual + " " + palabra).trim();
+    }
+    if (actual) renglones.push(actual);
+    return renglones;
+  };
+
+  Chart.defaults.color = TENUE;
+  Chart.defaults.font.family = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+  Chart.defaults.font.size = 14;
+  Chart.defaults.plugins.legend.display = false;
+  Object.assign(Chart.defaults.plugins.tooltip, { backgroundColor: "#0c100d", borderColor: "#2e3a32", borderWidth: 1,
+    padding: 12, titleColor: TEXTO, bodyColor: TEXTO });
+  Chart.defaults.maintainAspectRatio = false;
+
+  // Líneas de referencia (meta 100 % y objetivo 90 %)
+  const referencia = (eje, valores) => ({
+    id: "referencia",
+    afterDatasetsDraw(chart) {
+      const { ctx, chartArea: a, scales } = chart, s = scales[eje];
+      valores.forEach(({ v, punteada, texto }) => {
+        const p = s.getPixelForValue(v);
+        ctx.save(); ctx.strokeStyle = "rgba(243,245,242,.75)"; ctx.lineWidth = 2;
+        if (punteada) ctx.setLineDash([6, 5]);
+        ctx.beginPath();
+        if (eje === "x") { ctx.moveTo(p, a.top); ctx.lineTo(p, a.bottom); } else { ctx.moveTo(a.left, p); ctx.lineTo(a.right, p); }
+        ctx.stroke(); ctx.setLineDash([]);
+        if (texto) { ctx.fillStyle = TEXTO; ctx.font = "600 12px system-ui";
+          if (eje === "x") { ctx.textAlign = "center"; ctx.fillText(texto, p, a.top - 8); } else { ctx.textAlign = "right"; ctx.fillText(texto, a.right, p - 6); } }
+        ctx.restore();
+      });
+    },
+  });
+
+  // Ranking: barras horizontales con color de estado (con ícono en etiqueta y tooltip)
+  const conMeta = D.ranking.filter(r => r.pct !== null);
+  const lienzoRank = document.getElementById("g-ranking");
+  if (lienzoRank && conMeta.length) {
+    const tope = Math.max(110, ...conMeta.map(r => r.pct + 10));
+    new Chart(lienzoRank, {
+      type: "bar",
+      data: { labels: conMeta.map(r => r.operador),
+        datasets: [{ data: conMeta.map(r => r.pct), backgroundColor: conMeta.map(r => ST[estadoDe(r.pct)]),
+          borderRadius: 4, borderSkipped: "start", borderWidth: { right: 2 }, borderColor: FONDO, maxBarThickness: 30 }] },
+      options: {
+        indexAxis: "y",
+        layout: { padding: { right: 56, top: 22 } },
+        scales: { x: { min: 0, max: tope, grid: { color: REJILLA }, border: { display: false }, ticks: { callback: v => v + "%" } },
+                  y: { grid: { display: false }, ticks: { color: TEXTO, autoSkip: false, font: { weight: "600" }, callback: (_v, i) => partir(conMeta[i].operador, 14) } } },
+        onClick: (_e, els) => { if (els.length) irA(conMeta[els[0].index].operador); },
+        onHover: (e, els) => { e.native.target.style.cursor = els.length ? "pointer" : "default"; },
+        plugins: { tooltip: { callbacks: {
+          title: i => conMeta[i[0].dataIndex].operador,
+          label: c => { const r = conMeta[c.dataIndex];
+            return [` ${ICONO[estadoDe(r.pct)]}: ${r.pct}% de la meta (${r.hechas_meta}/${r.meta})`,
+                    ` ${r.toneladas.toLocaleString("es-MX")} t · ${r.por_hora} tarimas/h · ${r.turnos} turnos`]; } } } },
+      },
+      plugins: [referencia("x", [{ v: 100, texto: "Meta" }, { v: 90, punteada: true }]), {
+        id: "valores", afterDatasetsDraw(chart) {
+          const { ctx, scales } = chart; ctx.save(); ctx.font = "700 14px system-ui"; ctx.textBaseline = "middle";
+          const refs = [90, 100].map(v => scales.x.getPixelForValue(v));
+          chart.getDatasetMeta(0).data.forEach((b, i) => {
+            const txt = conMeta[i].pct + "%", w = ctx.measureText(txt).width;
+            const choca = refs.some(r => r > b.x - 4 && r < b.x + w + 14);
+            if (choca && b.x - b.base > w + 16) { ctx.fillStyle = "#0c100d"; ctx.textAlign = "right"; ctx.fillText(txt, b.x - 8, b.y); }
+            else { ctx.fillStyle = TEXTO; ctx.textAlign = "left"; ctx.fillText(txt, b.x + 8, b.y); }
+          });
+          ctx.restore(); } }],
+    });
+  }
+
+  // Tendencia: % por día (huecos donde no hubo meta)
+  const T = D.tendencia;
+  const valores = T.map(x => x.pct);
+  new Chart(document.getElementById("g-tendencia"), {
+    type: "line",
+    data: { labels: T.map(x => x.dia), datasets: [{ data: valores, borderColor: "#338ced", backgroundColor: "rgba(51,140,237,.12)",
+      fill: "origin", borderWidth: 2, tension: 0.25, spanGaps: false,
+      pointRadius: valores.map(v => v === null ? 0 : (T.length > 31 ? 0 : 4)), pointHoverRadius: 6,
+      pointBackgroundColor: valores.map(v => v === null ? "transparent" : ST[estadoDe(v)]), pointBorderColor: FONDO, pointBorderWidth: 2 }] },
+    options: {
+      interaction: { mode: "index", intersect: false },
+      scales: { x: { grid: { display: false }, ticks: { maxTicksLimit: 10, autoSkip: true } },
+                y: { min: 0, suggestedMax: 110, grid: { color: REJILLA }, border: { display: false }, ticks: { callback: v => v + "%" } } },
+      plugins: { tooltip: { callbacks: {
+        label: c => c.raw === null ? " Sin meta ese día" : ` ${ICONO[estadoDe(c.raw)]}: ${c.raw}% de la meta`,
+        afterLabel: c => ` ${T[c.dataIndex].toneladas.toLocaleString("es-MX")} t · ${T[c.dataIndex].tarimas} tarimas` } } },
+    },
+    plugins: [referencia("y", [{ v: 90, punteada: true, texto: "90 %" }])],
+  });
+
+  // Motivos: un solo color (es magnitud, no estado)
+  const lienzoMot = document.getElementById("g-motivos");
+  if (lienzoMot) {
+    const M = D.motivos, total = M.reduce((a, m) => a + m.veces, 0);
+    new Chart(lienzoMot, {
+      type: "bar",
+      data: { labels: M.map(m => m.motivo), datasets: [{ data: M.map(m => m.veces), backgroundColor: "#d28e05",
+        borderRadius: 4, borderSkipped: "start", borderWidth: { right: 2 }, borderColor: FONDO, maxBarThickness: 26 }] },
+      options: { indexAxis: "y", layout: { padding: { right: 50 } },
+        scales: { x: { beginAtZero: true, grid: { color: REJILLA }, border: { display: false }, ticks: { precision: 0 } },
+                  y: { grid: { display: false }, ticks: { color: TEXTO, autoSkip: false, callback: (_v, i) => partir(M[i].motivo, angosto ? 16 : 30) } } },
+        plugins: { tooltip: { callbacks: { label: c => ` ${c.raw} ${c.raw === 1 ? "vez" : "veces"} · ${Math.round(c.raw / total * 100)}% de los casos` } } } },
+      plugins: [{ id: "valores", afterDatasetsDraw(chart) {
+        const { ctx } = chart; ctx.save(); ctx.fillStyle = TEXTO; ctx.font = "700 14px system-ui"; ctx.textBaseline = "middle";
+        chart.getDatasetMeta(0).data.forEach((b, i) => ctx.fillText(Math.round(M[i].veces / total * 100) + "%", b.x + 8, b.y));
+        ctx.restore(); } }],
+    });
+  }
+
+  // Tabla: ordenar por columna y abrir la ficha
+  const tabla = document.getElementById("tabla-op");
+  tabla.querySelectorAll("th").forEach((th, col) => {
+    th.addEventListener("click", () => {
+      const asc = th.dataset.orden !== "asc";
+      tabla.querySelectorAll("th").forEach(x => delete x.dataset.orden);
+      th.dataset.orden = asc ? "asc" : "desc";
+      const filas = [...tabla.tBodies[0].rows].filter(r => r.dataset.operador);
+      const valor = (r) => { const c = r.cells[col];
+        if (th.dataset.tipo === "txt") return c.textContent.trim().toLowerCase();
+        return Number(c.dataset.valor ?? c.textContent.replace(/[^0-9.\-]/g, "")) || 0; };
+      filas.sort((a, b) => (valor(a) > valor(b) ? 1 : valor(a) < valor(b) ? -1 : 0) * (asc ? 1 : -1));
+      filas.forEach(r => tabla.tBodies[0].appendChild(r));
+    });
+  });
+  tabla.querySelectorAll("tr[data-operador]").forEach(r => {
+    r.addEventListener("click", () => irA(r.dataset.operador));
+    r.addEventListener("keydown", e => { if (e.key === "Enter") irA(r.dataset.operador); });
+  });
+})();
+</script>
+{% endblock %}
