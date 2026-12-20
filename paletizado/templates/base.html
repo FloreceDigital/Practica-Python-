@@ -25,6 +25,12 @@
           <div class="menu-usuario-lista">
             {% if g.usuario.puestos and g.usuario.puestos|length > 1 and "supervisor" not in g.usuario.puestos %}
               <a href="/puesto">Cambiar de puesto</a>{% endif %}
+            {% if g.usuario.rol in ("supervisor", "admin") %}
+              <span class="menu-usuario-titulo">Cubrir un puesto</span>
+              <a href="/elegir/operador">Trabajar como operador</a>
+              <a href="/elegir/montacargas">Trabajar como montacarguista</a>
+              <a href="{{ url_for('supervisor') }}">Volver a supervisor</a>
+              <hr>{% endif %}
             {% if g.usuario.rol != "admin" %}<a href="/mi-clave">Cambiar mi contraseña</a>{% endif %}
             {% if g.usuario.rol in ("supervisor", "admin") %}<a href="/accesos">Quién entró a la app</a>
               <a href="/menu">Códigos QR para las tabletas</a>{% endif %}

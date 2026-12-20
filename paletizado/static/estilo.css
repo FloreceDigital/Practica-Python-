@@ -635,3 +635,5 @@ td .turno-chip { min-width: 2em; text-align: center; padding: 0 8px; }
   background: transparent; color: #fff; font-weight: 800; font-size: .95rem; letter-spacing: .5px; cursor: pointer; }
 .idioma:hover { background: rgba(255,255,255,.12); }
 .barra .idioma + .usuario-sesion { margin-left: 12px; }
+.menu-usuario-titulo { font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; color: var(--tenue, #9aa); padding: 8px 14px 2px; }
+.menu-usuario-lista hr { border: 0; border-top: 1px solid var(--borde); margin: 6px 4px; }
