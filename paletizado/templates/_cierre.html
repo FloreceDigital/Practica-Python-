@@ -1,94 +1,221 @@
 {# Números del turno en el cierre: para el SAP y para la entrega de turno #}
 {% set r = cierre.resumen %}
-{% macro tabla_sap(productos) %}
-  <table class="tabla-sap">
-    <thead><tr><th>Producto</th><th>SAP</th><th class="num">Tarimas</th><th class="num">Paquetes<br><small>(entrada)</small></th><th class="num">Toneladas<br><small>(salida)</small></th></tr></thead>
-    <tbody>
-    {% for p in productos %}
-      <tr><td>{{ p.presentacion }}{% if p.completadas %}<br><small>+{{ p.completadas }} completada{{ "s" if p.completadas != 1 }} del turno anterior</small>{% endif %}</td>
-        <td>{{ p.codigo_sap }}</td><td class="num">{{ p.tarimas }}</td>
-        <td class="num"><b>{{ "{:,}".format(p.paquetes) }}</b></td>
-        <td class="num"><b>{{ "{:,.3f}".format(p.toneladas) }}</b></td></tr>
-    {% else %}
-      <tr><td colspan="5">Sin producción en este turno.</td></tr>
-    {% endfor %}
-    </tbody>
-  </table>
+
+{% macro copiar(valor, texto) -%}
+  <button type="button" class="cz-copiar" data-copiar="{{ valor }}" aria-label="Copiar {{ texto }}">Copiar</button>
+{%- endmacro %}
+
+{% macro unidad_meta(l) -%}
+  {{ "totes" if l.productos and l.productos[0].unidad == "tote" else "tarimas" }}
+{%- endmacro %}
+
+{# Tarjetas de producto con lo que se captura en el SAP #}
+{% macro tarjetas_sap(productos) %}
+  <div class="cz-sap">
+  {% for p in productos %}
+    <article class="cz-prod u-{{ p.unidad }}">
+      <header>
+        <div>
+          <b class="cz-prod-nombre">{{ p.presentacion }}</b>
+          <span class="cz-prod-tarimas">{{ p.tarimas }} {{ "tote" if p.unidad == "tote" else "bin" if p.unidad == "bin" else "tarima" }}{{ "s" if p.tarimas != 1 }}</span>
+        </div>
+        <span class="cz-sap-cod"><small>SAP</small> {{ p.codigo_sap or "—" }}{% if p.codigo_sap %} {{ copiar(p.codigo_sap, "código SAP") }}{% endif %}</span>
+      </header>
+      <div class="cz-nums">
+        <div class="cz-num">
+          <span class="cz-num-lbl">Entrada<small>paquetes</small></span>
+          <b>{{ "{:,}".format(p.paquetes) }}</b>
+          {{ copiar(p.paquetes, "paquetes") }}
+        </div>
+        <div class="cz-num">
+          <span class="cz-num-lbl">Salida<small>toneladas</small></span>
+          <b>{{ "{:,.3f}".format(p.toneladas) }}</b>
+          {{ copiar("{:.3f}".format(p.toneladas), "toneladas") }}
+        </div>
+      </div>
+      {% if p.completadas %}<p class="cz-prod-nota">Incluye {{ p.completadas }} completada{{ "s" if p.completadas != 1 }} del turno anterior</p>{% endif %}
+    </article>
+  {% else %}
+    <p class="cz-vacio">Sin producción en este turno.</p>
+  {% endfor %}
+  </div>
+{% endmacro %}
+
+{# Meta: número grande, porcentaje y barra #}
+{% macro medidor(l, grande=False) %}
+  <div class="cz-medidor {{ l.pct|cumplimiento_clase }}{{ ' grande' if grande }}">
+    <div class="cz-medidor-num">
+      <b>{{ l.hechas_meta }}</b><span>/{{ l.meta }} {{ unidad_meta(l) }}</span>
+      <em class="cz-pct">{{ l.pct }}%</em>
+    </div>
+    <div class="cz-barra" role="progressbar" aria-valuenow="{{ l.pct }}" aria-valuemin="0" aria-valuemax="100" aria-label="Cumplimiento de meta">
+      <span style="width: {{ [l.pct, 100]|min }}%"></span>
+    </div>
+  </div>
 {% endmacro %}
 
 <section class="cierre">
 {% if rol == "operador" %}
   {% set l = r.lineas[0] if r.lineas else None %}
-  <h2>Tu turno en números</h2>
+  <header class="cz-cab">
+    <h2>Tu turno en números</h2>
+    <span class="cz-cab-dato">{{ r.turno|turno_chip }} · {{ r.horas }} h</span>
+  </header>
+
   {% if l %}
-    {% if l.meta %}
-      <div class="cierre-meta {{ l.pct|cumplimiento_clase }}">
-        <b>{{ l.hechas_meta }}/{{ l.meta }}</b> {{ "totes" if l.productos and l.productos[0].unidad == "tote" else "tarimas" }} · <b>{{ l.pct }}%</b> de la meta
-        · {{ l.por_hora }} por hora
+    <div class="cz-hero">
+      {% if l.meta %}
+        <div class="cz-hero-meta">
+          <span class="cz-etq">Meta del turno</span>
+          {{ medidor(l, grande=True) }}
+        </div>
+      {% endif %}
+      <div class="cz-stats">
+        <div><span>Por hora</span><b>{{ l.por_hora }}</b></div>
+        <div><span>Toneladas</span><b>{{ "{:,.2f}".format(l.toneladas) }}</b></div>
+        <div><span>Tarimas</span><b>{{ l.tarimas }}</b></div>
+        <div class="{{ 'cz-ojo' if l.pendientes }}"><span>Incompletas</span><b>{{ l.pendientes|length }}</b></div>
       </div>
-    {% endif %}
-    <p class="cierre-titulo">Para el SAP (toneladas métricas)</p>
-    {{ tabla_sap(l.productos) }}
+    </div>
+
+    <div class="cz-sec">
+      <h3>Para capturar en el SAP</h3>
+      <p class="cz-ayuda"><span>Entrada = paquetes · Salida = toneladas métricas.</span> <span>Toca «Copiar» y pégalo en el SAP.</span></p>
+    </div>
+    {{ tarjetas_sap(l.productos) }}
+
     {% if l.pendientes %}
-      <div class="aviso">
-        <b>Tarimas incompletas:</b> el siguiente turno las completa.
-        <ul>{% for t in l.pendientes %}<li>{{ t.presentacion }} · tarima {{ t.numero }} · lleva {{ t.lleva }} de {{ t.total }} {{ t.palabra }}</li>{% endfor %}</ul>
+      <div class="cz-pend">
+        <div class="cz-pend-cab"><b>Tarimas incompletas</b><span>El siguiente turno las completa</span></div>
+        {% for t in l.pendientes %}
+          <div class="cz-pend-fila">
+            <span>{{ t.presentacion }} · tarima {{ t.numero }}</span>
+            <div class="cz-barra mini"><span style="width: {{ (100 * t.lleva / t.total)|round|int if t.total else 0 }}%"></span></div>
+            <small>{{ t.lleva }} de {{ t.total }} {{ t.palabra }}</small>
+          </div>
+        {% endfor %}
       </div>
     {% endif %}
+
     {% if l.meta and l.hechas_meta < l.meta %}
-      <label class="ck-comentarios">No se llegó a la meta: ¿cuál fue el motivo principal?
-        <select id="ck-motivo">
-          <option value="">Escoge el motivo…</option>
-          {% for m in cierre.motivos %}<option>{{ m }}</option>{% endfor %}
-        </select></label>
+      <fieldset class="cz-motivo">
+        <legend>No se llegó a la meta: ¿cuál fue el motivo principal?</legend>
+        <input type="hidden" id="ck-motivo" value="">
+        <div class="cz-pastillas" role="radiogroup">
+          {% for m in cierre.motivos %}
+            <button type="button" class="cz-pastilla" role="radio" aria-checked="false" data-motivo="{{ m }}">{{ m }}</button>
+          {% endfor %}
+        </div>
+      </fieldset>
     {% endif %}
   {% else %}
-    <p class="nota">Sin producción registrada en este turno.</p>
+    <p class="cz-vacio">Sin producción registrada en este turno.</p>
   {% endif %}
 
 {% else %}
-  <h2>Reporte final del turno {{ r.turno|turno_chip }}</h2>
+  {% set con_meta = r.lineas|selectattr("meta")|list %}
+  {% set en_meta = con_meta|selectattr("pct", "ge", 90)|list %}
+  {% set suma_meta = con_meta|sum(attribute="meta") %}
+  {% set suma_hechas = con_meta|sum(attribute="hechas_meta") %}
+  <header class="cz-cab">
+    <h2>Reporte final del turno</h2>
+    <span class="cz-cab-dato">{{ r.turno|turno_chip }} · {{ r.fecha_turno }} · {{ r.horas }} h</span>
+  </header>
+
   {% set p = cierre.pendientes %}
   {% if p.lineas or p.montacargas %}
-    <div class="aviso aviso-alerta">
-      <b>Falta cerrar:</b>
-      <ul>
-        {% for l in p.lineas %}<li>{{ l.nombre }} ({{ l.estado|lower }}){% if l.operador %} · {{ l.operador }}{% endif %}</li>{% endfor %}
-        {% for m in p.montacargas %}<li>Montacargas · {{ m }}</li>{% endfor %}
-      </ul>
-      Pide que hagan su cierre. Si no se puede, explica en comentarios por qué.
+    <div class="cz-estado alerta">
+      <div class="cz-estado-cab"><span class="cz-icono" aria-hidden="true">!</span>
+        <div><b>Falta cerrar: {{ p.lineas|length + p.montacargas|length }}</b>
+          <span>Pide que hagan su cierre. Si no se puede, explica en comentarios por qué.</span></div></div>
+      <div class="cz-faltan">
+        {% for l in p.lineas %}<span class="cz-falta">{{ l.nombre }}{% if l.operador %} · {{ l.operador }}{% endif %}</span>{% endfor %}
+        {% for m in p.montacargas %}<span class="cz-falta">Montacargas · {{ m }}</span>{% endfor %}
+      </div>
     </div>
   {% else %}
-    <p class="aviso">Todas las líneas y montacargas ya hicieron su cierre.</p>
+    <div class="cz-estado ok">
+      <div class="cz-estado-cab"><span class="cz-icono" aria-hidden="true">✓</span>
+        <div><b>Todo cerrado</b><span>Todas las líneas y montacargas ya hicieron su cierre.</span></div></div>
+    </div>
   {% endif %}
 
-  <div class="cierre-totales">
+  <div class="cz-kpis">
     <div><span>Tarimas</span><b>{{ r.tarimas }}</b></div>
     <div><span>Toneladas</span><b>{{ "{:,.2f}".format(r.toneladas) }}</b></div>
+    <div><span>Líneas en meta</span><b>{{ en_meta|length }}<small>/{{ con_meta|length }}</small></b></div>
+    {% set pct_total = (100 * suma_hechas / suma_meta)|round|int if suma_meta else None %}
+    <div class="{{ pct_total|cumplimiento_clase }}"><span>Cumplimiento</span><b class="cz-color">{{ pct_total ~ "%" if pct_total is not none else "—" }}</b></div>
   </div>
 
-  <p class="cierre-titulo">Desempeño por línea y operador</p>
-  <table class="tabla-sap">
-    <thead><tr><th>Línea</th><th>Operador</th><th class="num">Meta</th><th class="num">Tarimas/h</th><th class="num">Ton</th><th class="num">Incompl.</th><th>Motivo</th></tr></thead>
-    <tbody>
-    {% for l in r.lineas %}
-      <tr><td>{{ l.nombre }}{% if not l.cerrada %} <span class="chip chip-esp">sin cierre</span>{% endif %}</td>
-        <td>{{ l.operador or "—" }}</td>
-        <td class="num">{% if l.meta %}<span class="pct {{ l.pct|cumplimiento_clase }}">{{ l.hechas_meta }}/{{ l.meta }} · {{ l.pct }}%</span>{% else %}—{% endif %}</td>
-        <td class="num">{{ l.por_hora }}</td>
-        <td class="num">{{ "{:,.2f}".format(l.toneladas) }}</td>
-        <td class="num">{{ l.incompletas or "—" }}</td>
-        <td>{{ l.motivo or "—" }}{% if l.comentarios %}<br><small>{{ l.comentarios }}</small>{% endif %}</td></tr>
-    {% else %}
-      <tr><td colspan="7">Sin producción en este turno.</td></tr>
-    {% endfor %}
-    </tbody>
-  </table>
+  <div class="cz-sec"><h3>Por línea</h3></div>
+  <div class="cz-lineas">
+  {% for l in r.lineas %}
+    <article class="cz-linea {{ l.pct|cumplimiento_clase }}">
+      <header>
+        <b>{{ l.nombre }}</b>
+        {% if l.cerrada %}<span class="cz-chip ok">Cerrada</span>{% else %}<span class="cz-chip esp">Sin cierre</span>{% endif %}
+      </header>
+      <p class="cz-op">{{ l.operador or "Sin operador" }}</p>
+      {% if l.meta %}{{ medidor(l) }}{% else %}<p class="cz-sin-meta">Sin meta asignada</p>{% endif %}
+      <div class="cz-mini">
+        <div><span>Por hora</span><b>{{ l.por_hora }}</b></div>
+        <div><span>Toneladas</span><b>{{ "{:,.2f}".format(l.toneladas) }}</b></div>
+        <div><span>Incompletas</span><b>{{ l.incompletas or 0 }}</b></div>
+      </div>
+      {% if l.motivo or l.comentarios %}
+        <div class="cz-motivo-linea">
+          {% if l.motivo %}<span class="cz-chip motivo">{{ l.motivo }}</span>{% endif %}
+          {% if l.comentarios %}<small>“{{ l.comentarios }}”</small>{% endif %}
+        </div>
+      {% endif %}
+    </article>
+  {% else %}
+    <p class="cz-vacio">Sin producción en este turno.</p>
+  {% endfor %}
+  </div>
 
-  <p class="cierre-titulo">Para el SAP (toneladas métricas)</p>
+  <div class="cz-sec">
+    <h3>Para capturar en el SAP</h3>
+    <p class="cz-ayuda">Entrada = paquetes · Salida = toneladas métricas</p>
+  </div>
   {% for l in r.lineas if l.productos %}
-    <p class="cierre-linea">{{ l.nombre }}</p>
-    {{ tabla_sap(l.productos) }}
+    <details class="cz-sap-linea" open>
+      <summary>{{ l.nombre }} <small>{{ l.productos|length }} producto{{ "s" if l.productos|length != 1 }}</small></summary>
+      {{ tarjetas_sap(l.productos) }}
+    </details>
   {% endfor %}
 {% endif %}
 </section>
+
+<script>
+(function () {
+  // Copiar números para pegarlos en el SAP (funciona también sin https)
+  function copiar(texto) {
+    if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(texto);
+    const t = document.createElement("textarea");
+    t.value = texto; t.style.position = "fixed"; t.style.opacity = "0";
+    document.body.appendChild(t); t.select();
+    try { document.execCommand("copy"); } finally { t.remove(); }
+    return Promise.resolve();
+  }
+  document.querySelectorAll(".cz-copiar").forEach(function (b) {
+    b.addEventListener("click", function () {
+      copiar(b.dataset.copiar).then(function () {
+        const antes = b.textContent;
+        b.textContent = (window.tr ? window.tr("Copiado") : "Copiado") + " ✓"; b.classList.add("hecho");
+        setTimeout(function () { b.textContent = antes; b.classList.remove("hecho"); }, 1400);
+      });
+    });
+  });
+  // Motivo de la meta: botones grandes en vez de lista
+  const motivo = document.getElementById("ck-motivo");
+  document.querySelectorAll(".cz-pastilla").forEach(function (b) {
+    b.addEventListener("click", function () {
+      document.querySelectorAll(".cz-pastilla").forEach(function (x) { x.setAttribute("aria-checked", "false"); });
+      b.setAttribute("aria-checked", "true");
+      motivo.value = b.dataset.motivo;
+    });
+  });
+})();
+</script>
