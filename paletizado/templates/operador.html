@@ -32,7 +32,7 @@
   {% else %}
   <h2>Asignado por el supervisor</h2>
   <div class="asignado">
-    <div><span>Producto</span><b>{{ activa.nombre if activa else "Línea parada" }}</b></div>
+    <div><span>Producto</span><b>{{ activa.nombre if activa else "Línea parada" }}{% if activa and activa.codigo_sap %} · SAP {{ activa.codigo_sap }}{% endif %}</b></div>
     <div><span>Operador</span><b>{{ linea.operador_produccion or "—" }}</b></div>
     {% if activa and activa.unidad == "tote" and linea.operador_fin_linea %}<div><span>End line operator</span><b>{{ linea.operador_fin_linea or "—" }}</b></div>{% endif %}
     <div><span>Auxiliares</span><b>{{ linea.estibadores or "—" }}</b></div>

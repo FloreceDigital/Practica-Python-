@@ -19,6 +19,7 @@
               data-paso="{{ 10 if es_bin else 1 }}" data-palabra="{{ palabra }}">
         {% if activo %}<div class="etq">Se está corriendo</div>{% endif %}
         <div class="nombre">{{ p.nombre }}</div>
+        {% if p.codigo_sap %}<div class="desc">SAP {{ p.codigo_sap }}</div>{% endif %}
         <div class="desc">{{ desc }}</div>
         <div class="cant">{% if p.unidad == "tote" %}1 tote por etiqueta{% elif es_bin %}{{ p.bolsas_por_fardo }} bolsas{% else %}{{ p.fardos_por_tarima }} {{ palabra }} por tarima{% endif %}
           · {{ "{:,.0f}".format(lb) }} lb</div>

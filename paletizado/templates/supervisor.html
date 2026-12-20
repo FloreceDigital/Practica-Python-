@@ -75,7 +75,7 @@
               <select name="presentacion">
                 <option value="">— Línea parada (sin producto) —</option>
                 {% for p in t.presentaciones %}
-                  <option value="{{ p.id }}" {{ "selected" if p.id == l.presentacion_activa_id }}>{{ p.nombre }}</option>
+                  <option value="{{ p.id }}" {{ "selected" if p.id == l.presentacion_activa_id }}>{{ p.nombre }}{% if p.codigo_sap %} · SAP {{ p.codigo_sap }}{% endif %}</option>
                 {% endfor %}
               </select></label>
             <label>Meta ({{ unidad }})
