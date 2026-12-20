@@ -1,46 +1,57 @@
 {% extends "base.html" %}
 {% block titulo %}Consultar tarimas{% endblock %}
 {% block barra %}
-  <h1>Consultar tarimas</h1>
+  <h1>Tarimas</h1>
 {% endblock %}
 {% block contenido %}
-  <form class="filtros" method="get" id="filtros">
-    <label>Día de producción <input type="date" name="fecha" value="{{ fecha }}" onchange="this.form.submit()"></label>
-    <label>Turno
-      <select name="turno" onchange="this.form.submit()">
-        <option value="">Los 3 turnos</option>
-        {% for n in ("1", "2", "3") %}<option value="{{ n }}" {{ "selected" if turno == n }}>Turno {{ n }}</option>{% endfor %}
-      </select>
-    </label>
-    <label>Línea
-      <select name="linea" onchange="this.form.submit()">
-        <option value="">Todas</option>
-        {% for l in lineas %}<option value="{{ l.codigo }}" {{ "selected" if linea == l.codigo }}>{{ l.nombre }}</option>{% endfor %}
-      </select>
-    </label>
-    <label>Buscar <input type="search" name="q" value="{{ q }}" placeholder="Pallet, folio, lote, SAP…"></label>
-    <button type="submit">Ver</button>
-  </form>
-  <p class="nota navega-dia">
-    <a href="?fecha={{ anterior }}&turno={{ turno }}&linea={{ linea }}">← Día anterior</a>
-    {% if not es_hoy %} · <a href="?turno={{ turno }}&linea={{ linea }}">Hoy</a>
-      · <a href="?fecha={{ siguiente }}&turno={{ turno }}&linea={{ linea }}">Día siguiente →</a>{% endif %}
-    · El día de producción empieza con el turno 1; el turno 3 de la madrugada cuenta en el día anterior.
-  </p>
-
-  <div class="tarjetas">
-    <div class="tarjeta"><div class="num">{{ totales.tarimas }}</div><div class="lbl">Tarimas</div></div>
-    {% if totales.fardos %}<div class="tarjeta"><div class="num">{{ "{:,}".format(totales.fardos) }}</div><div class="lbl">Fardos / cajas</div></div>{% endif %}
-    {% if totales.bolsas %}<div class="tarjeta"><div class="num">{{ "{:,}".format(totales.bolsas) }}</div><div class="lbl">Bolsas</div></div>{% endif %}
-    <div class="tarjeta"><div class="num">{{ "{:,}".format(totales.libras) }}</div><div class="lbl">Libras</div></div>
-    <div class="tarjeta"><div class="num">{{ "{:,.1f}".format(totales.libras / 2204.62) }}</div><div class="lbl">Toneladas métricas</div></div>
+{% set base_q = "&turno=" ~ turno ~ "&linea=" ~ linea ~ ("&q=" ~ q|urlencode if q else "") %}
+<form class="tz-filtros" method="get" id="filtros">
+  <div class="tz-dia">
+    <a class="tz-flecha" href="?fecha={{ anterior }}{{ base_q }}" aria-label="Día anterior" title="Día anterior">‹</a>
+    <label class="tz-fecha"><span class="tz-etq">Día de producción</span>
+      <input type="date" name="fecha" value="{{ fecha }}" onchange="this.form.submit()"></label>
+    {% if not es_hoy %}
+      <a class="tz-flecha" href="?fecha={{ siguiente }}{{ base_q }}" aria-label="Día siguiente" title="Día siguiente">›</a>
+      <a class="tz-hoy" href="?{{ base_q[1:] }}">Hoy</a>
+    {% else %}<span class="tz-flecha off" aria-hidden="true">›</span>{% endif %}
   </div>
-  {% if totales.incompletas or totales.anuladas or totales.corregidas %}
-    <p class="nota">{{ totales.incompletas }} incompleta{{ "s" if totales.incompletas != 1 }}
-      · {{ totales.corregidas }} corregida{{ "s" if totales.corregidas != 1 }}
-      · {{ totales.anuladas }} anulada{{ "s" if totales.anuladas != 1 }} (no cuentan en los totales)</p>
-  {% endif %}
 
-  {% set vacio = "No hay tarimas con esos filtros." %}{% include "_tabla_tarimas.html" %}
+  <div class="segmentado tz-turnos" role="group" aria-label="Turno">
+    {% for n, texto in (("", "Todos"), ("1", "Turno 1"), ("2", "Turno 2"), ("3", "Turno 3")) %}
+      <a href="?fecha={{ fecha }}&turno={{ n }}&linea={{ linea }}{{ '&q=' ~ q|urlencode if q }}"
+         class="{{ 'activa' if turno == n }} {{ 't' ~ n if n }}">{{ texto }}</a>
+    {% endfor %}
+  </div>
 
+  <input type="hidden" name="turno" value="{{ turno }}">
+  <label class="tz-linea"><span class="tz-etq">Línea</span>
+    <select name="linea" onchange="this.form.submit()">
+      <option value="">Todas las líneas</option>
+      {% for l in lineas %}<option value="{{ l.codigo }}" {{ "selected" if linea == l.codigo }}>{{ l.nombre }}</option>{% endfor %}
+    </select>
+  </label>
+
+  <div class="tz-buscar">
+    <input type="search" name="q" value="{{ q }}" placeholder="Buscar pallet, folio, lote, SAP o nombre" aria-label="Buscar">
+    <button type="submit" aria-label="Buscar">Buscar</button>
+  </div>
+</form>
+<p class="tz-ayuda">El día de producción empieza con el turno 1; el turno 3 de la madrugada cuenta en el día anterior.</p>
+
+<div class="cz-kpis tz-kpis">
+  <div><span>Tarimas</span><b>{{ totales.tarimas }}</b></div>
+  {% if totales.fardos %}<div><span>Fardos / cajas</span><b>{{ "{:,}".format(totales.fardos) }}</b></div>{% endif %}
+  {% if totales.bolsas %}<div><span>Bolsas</span><b>{{ "{:,}".format(totales.bolsas) }}</b></div>{% endif %}
+  <div><span>Libras</span><b>{{ "{:,}".format(totales.libras) }}</b></div>
+  <div><span>Toneladas métricas</span><b>{{ "{:,.2f}".format(totales.libras / 2204.62) }}</b></div>
+</div>
+{% if totales.incompletas or totales.anuladas or totales.corregidas %}
+  <div class="tz-banderas">
+    {% if totales.incompletas %}<span class="tz-chip incompleta">{{ totales.incompletas }} incompleta{{ "s" if totales.incompletas != 1 }}</span>{% endif %}
+    {% if totales.corregidas %}<span class="tz-chip corregida">{{ totales.corregidas }} corregida{{ "s" if totales.corregidas != 1 }}</span>{% endif %}
+    {% if totales.anuladas %}<span class="tz-chip anulada">{{ totales.anuladas }} anulada{{ "s" if totales.anuladas != 1 }} · no cuentan</span>{% endif %}
+  </div>
+{% endif %}
+
+{% set vacio = "No hay tarimas con esos filtros." %}{% set solo_hora = True %}{% include "_tabla_tarimas.html" %}
 {% endblock %}

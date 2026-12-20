@@ -1,10 +1,60 @@
-<div class="acciones-tabla">
-  <button type="button" id="btn-corregir" disabled>Corregir seleccionadas</button>
-  <span class="nota">Marca las tarimas que salieron con un dato equivocado. Conservan su mismo número.</span>
+{# Lista de tarimas (pantalla Tarimas y pantalla del operador). Se pueden marcar para corregir. #}
+{% macro fila(t) %}
+  {% set ok = t.estado == "OK" %}
+  <li class="tz-fila{{ ' anulada' if not ok }}{{ ' incompleta' if ok and t.completa == 'NO' }}">
+    <label class="tz-sel">{% if ok %}<input type="checkbox" class="sel-tarima" value="{{ t.folio }}"
+        data-texto="{{ t.numero_pallet }} (turno {{ t.turno }})" aria-label="Seleccionar tarima {{ t.numero_pallet }}">{% endif %}</label>
+    <div class="tz-num"><small>Pallet</small><b>{{ t.numero_pallet }}</b></div>
+    <div class="tz-prod">
+      <b>{{ t.presentacion }}</b>
+      <small>SAP {{ t.codigo_sap or "—" }}</small>
+    </div>
+    <div class="tz-dato"><small>Lote · Color</small><span>{{ t.lote or "—" }} · {{ t.color or "—" }}</span></div>
+    <div class="tz-dato tz-cant"><small>{{ "Bolsas" if t.unidad in ("bolsa", "bin") else "Cajas" if t.unidad == "caja" else "Totes" if t.unidad == "tote" else "Fardos" }} · lb</small>
+      <span>{{ t.bolsas if t.unidad in ("bolsa", "bin") else t.fardos }} · {{ "{:,}".format(t.libras) }}</span></div>
+    <div class="tz-dato tz-cuando"><small>{{ "Hora" if solo_hora else t.fecha }}</small><span>{{ t.hora }} {{ t.turno|turno_chip(t.turno|string) }}</span></div>
+    <div class="tz-dato tz-quien"><small>Montacargas</small><span>{{ t.montacarguista or "—" }}</span></div>
+    <div class="tz-estado">
+      {% if not ok %}<span class="tz-chip anulada">Anulada</span>
+      {% elif t.completa == "NO" %}<span class="tz-chip incompleta">Incompleta</span>
+      {% else %}<span class="tz-chip ok">OK</span>{% endif %}
+      {% if t.correcciones %}<span class="tz-chip corregida" title="{{ t.correcciones }}">Corregida</span>{% endif %}
+    </div>
+    <a class="tz-etiqueta" href="/etiqueta/{{ t.folio }}" title="Ver o reimprimir la etiqueta">Etiqueta</a>
+  </li>
+{% endmacro %}
+
+{% if ultimas %}
+  {% if mostrar_linea %}
+    {% for g in ultimas|groupby("linea") %}
+      {% set okg = g.list|selectattr("estado", "equalto", "OK")|list %}
+      <section class="tz-grupo">
+        <header class="tz-grupo-cab">
+          <h3>{{ g.grouper }}</h3>
+          <span>{{ okg|length }} tarima{{ "s" if okg|length != 1 }} · {{ "{:,.2f}".format((okg|sum(attribute="libras")) / 2204.62) }} t</span>
+        </header>
+        <ul class="tz-lista">{% for t in g.list %}{{ fila(t) }}{% endfor %}</ul>
+      </section>
+    {% endfor %}
+  {% else %}
+    <ul class="tz-lista">{% for t in ultimas %}{{ fila(t) }}{% endfor %}</ul>
+  {% endif %}
+{% else %}
+  <p class="cz-vacio">{{ vacio or "Aún no hay tarimas registradas." }}</p>
+{% endif %}
+
+<div id="corregidas" class="aviso" hidden></div>
+
+{# Barra que aparece al marcar tarimas #}
+<div class="tz-barra-sel" id="barra-sel" hidden>
+  <span id="sel-cuantas">1 seleccionada</span>
+  <button type="button" class="tz-quitar" id="sel-quitar">Quitar</button>
+  <button type="button" id="btn-corregir">Corregir</button>
 </div>
-<form id="panel-corregir" class="formulario panel-corregir" hidden>
+
+<form id="panel-corregir" class="formulario panel-corregir tz-panel" hidden>
   <h3 id="corregir-titulo">Corregir tarimas</h3>
-  <p class="nota">Llena solo lo que hay que cambiar; lo vacío se queda igual.</p>
+  <p class="nota">Llena solo lo que hay que cambiar; lo vacío se queda igual. Conservan su mismo número y sale etiqueta nueva.</p>
   <div class="fila-campos">
     <label>Lote correcto <input name="lote" inputmode="numeric" placeholder="Sin cambio"></label>
     <label>Color correcto <input name="color" inputmode="numeric" placeholder="Sin cambio"></label>
@@ -19,47 +69,26 @@
     <button type="button" class="secundario-form" id="corregir-cancelar">Cancelar</button>
   </div>
 </form>
-<div id="corregidas" class="aviso" hidden></div>
-<div class="tabla-envoltura">
-  <table>
-    <thead>
-      <tr><th></th><th>Pallet</th>{% if mostrar_linea %}<th>Línea</th>{% endif %}<th>Fecha</th><th>Hora</th><th>Turno</th>
-          <th>Producto</th><th>Lote</th><th>Color</th><th>Fardos</th><th>Libras</th><th>Montacargas</th><th>Estado</th><th></th></tr>
-    </thead>
-    <tbody>
-      {% for t in ultimas %}
-        <tr class="{{ 'anulada' if t.estado == 'ANULADA' }}">
-          <td>{% if t.estado == 'OK' %}<input type="checkbox" class="sel-tarima" value="{{ t.folio }}"
-                data-texto="{{ t.numero_pallet }} (turno {{ t.turno }})" aria-label="Seleccionar tarima {{ t.numero_pallet }}">{% endif %}</td>
-          <td><b>{{ t.numero_pallet }}</b>{% if t.correcciones %} <span class="corregida" title="{{ t.correcciones }}">corregida</span>{% endif %}</td>{% if mostrar_linea %}<td>{{ t.linea }}</td>{% endif %}
-          <td>{{ t.fecha }}</td><td>{{ t.hora }}</td><td>{{ t.turno|turno_chip(t.turno|string) }}</td>
-          <td>{{ t.presentacion }}</td><td>{{ t.lote }}</td><td>{{ t.color }}</td><td>{{ t.fardos }}</td>
-          <td>{{ "{:,}".format(t.libras) }}</td><td>{{ t.montacarguista }}</td>
-          <td>{{ t.estado }}{% if t.completa == 'NO' %} · incompleta{% endif %}</td>
-          <td><a href="/etiqueta/{{ t.folio }}">etiqueta</a></td>
-        </tr>
-      {% else %}
-        <tr><td colspan="14">{{ vacio or "Aún no hay tarimas registradas." }}</td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
-</div>
-<script>
 
+<script>
   // Corregir: mismo número de tarima, dato corregido, etiqueta nueva
   const casillas = [...document.querySelectorAll(".sel-tarima")];
-  const btnCorregir = document.getElementById("btn-corregir");
+  const barra = document.getElementById("barra-sel");
   const panel = document.getElementById("panel-corregir");
   const elegidas = () => casillas.filter((c) => c.checked);
-  casillas.forEach((c) => c.addEventListener("change", () => {
+  const trd = window.tr || ((x) => x);
+  function actualizar() {
     const n = elegidas().length;
-    btnCorregir.disabled = n === 0;
-    btnCorregir.textContent = n ? `Corregir seleccionadas (${n})` : "Corregir seleccionadas";
+    casillas.forEach((c) => c.closest(".tz-fila").classList.toggle("marcada", c.checked));
+    barra.hidden = n === 0;
+    document.getElementById("sel-cuantas").textContent = trd(n === 1 ? "1 seleccionada" : `${n} seleccionadas`);
     if (!n) panel.hidden = true;
-  }));
-  btnCorregir.addEventListener("click", () => {
+  }
+  casillas.forEach((c) => c.addEventListener("change", actualizar));
+  document.getElementById("sel-quitar").addEventListener("click", () => { casillas.forEach((c) => (c.checked = false)); actualizar(); });
+  document.getElementById("btn-corregir").addEventListener("click", () => {
     document.getElementById("corregir-titulo").textContent =
-      "Corregir tarimas: " + elegidas().map((c) => c.dataset.texto).join(", ");
+      trd("Corregir tarimas") + ": " + elegidas().map((c) => c.dataset.texto).join(", ");
     panel.reset(); document.getElementById("corregir-error").textContent = "";
     panel.hidden = false; panel.querySelector("input").focus();
   });
@@ -84,7 +113,9 @@
       a.textContent = (i ? ", " : "") + "Pallet " + x.tarima.numero_pallet + (x.impreso ? " (impresa)" : "");
       aviso.appendChild(a);
     });
-    aviso.appendChild(document.createTextNode(". La tabla se actualiza al recargar la página."));
+    aviso.appendChild(document.createTextNode(". La lista se actualiza al recargar la página."));
     aviso.hidden = false; panel.hidden = true;
+    casillas.forEach((c) => (c.checked = false)); actualizar();
+    aviso.scrollIntoView({ behavior: "smooth", block: "center" });
   });
 </script>
