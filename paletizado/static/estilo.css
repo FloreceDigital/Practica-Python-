@@ -813,3 +813,9 @@ details[open] > summary ~ * { animation: z-abre .16s var(--salida); }
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
   ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
 }
+
+/* Escoger línea: qué falta para que quede lista */
+.lin-inicio .falta { margin-top: auto; padding-top: 8px; border-top: 1px solid var(--borde); font-size: .92rem; color: var(--texto); line-height: 1.35; }
+.lin-inicio .falta.est-sup, .lin-inicio .falta.est-esp { color: #f2d391; }
+.lin-inicio .falta.est-cerrada { color: #f0a3a3; }
+.lin-inicio .falta.est-ok { color: #7fd9a4; }

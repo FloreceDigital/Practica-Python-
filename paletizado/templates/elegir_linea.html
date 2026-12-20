@@ -22,9 +22,10 @@
         {% if x.estado == "ok" %}<span class="chip chip-ok">● Lista</span>
         {% elif x.estado == "sup" %}<span class="chip chip-esp">● Esperando supervisor</span>
         {% elif x.estado == "cerrada" %}<span class="chip chip-cerrada">● Cerrada</span>
-        {% elif x.estado == "esp" %}<span class="chip chip-esp">● Esperando operador</span>
+        {% elif x.estado == "esp" %}<span class="chip chip-esp">● Esperando {{ x.espera }}</span>
         {% else %}<span class="chip chip-sin">● Sin productos</span>{% endif %}
         <span class="p">{{ x.producto or "—" }}{% if x.tarimas %} · {{ x.tarimas }} {{ "tarima" if x.tarimas == 1 else "tarimas" }}{% endif %}</span>
+        {% if x.falta %}<span class="falta est-{{ x.estado }}">{{ x.falta }}</span>{% endif %}
         {% if grande %}<span class="ir">Entrar a mi línea →</span>{% endif %}
       </a>
   {% endmacro %}

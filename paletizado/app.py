@@ -469,7 +469,20 @@ def elegir_linea(puesto):
             estado = "esp"
         else:
             estado = "ok"
+        if estado == "sup":
+            falta = "Falta: que el supervisor la asigne en «Asignar líneas»"
+        elif estado == "esp":
+            falta = _que_falta(registro.faltantes_corrida(l, activa))
+        elif estado == "cerrada":
+            falta = "Para volver a correr: checklist de arranque de línea"
+        elif estado == "sin":
+            falta = "Falta: darle productos en Administración"
+        else:
+            falta = "El montacargas ya puede imprimir"
         lineas.append({
+            "falta": falta,
+            # «Esperando operador», salvo que lo que falte le toque al supervisor
+            "espera": "supervisor" if estado == "esp" and "supervisor —" in falta else "operador",
             "linea": l, "estado": estado,
             # Si el supervisor aún no asigna este turno, el producto es el del turno anterior
             "producto": (("Último: " if estado == "sup" else "") + activa["nombre"]) if activa else "",
@@ -480,6 +493,21 @@ def elegir_linea(puesto):
     return render_template("elegir_linea.html", puesto=puesto, titulo=PUESTOS[puesto], turno=turno,
                            mias=[x for x in lineas if x["mia"]], otras=[x for x in lineas if not x["mia"]],
                            lineas=lineas)
+
+
+def _que_falta(faltantes):
+    """Lo que falta para que una línea quede lista, en corto y diciendo quién lo hace."""
+    cortos = {"Arranque": ("operador", "checklist de arranque"), "Color": ("operador", "poner el color"),
+              "Operador de la línea": ("supervisor", "asignar el operador"),
+              "End line": ("supervisor", "asignar el end line operator"),
+              "Producto": ("supervisor", "escoger el producto")}
+    por_quien = {}
+    for f in faltantes:
+        for clave, (quien, texto) in cortos.items():
+            if f.startswith(clave):
+                por_quien.setdefault(quien, []).append(texto)
+    partes = [f"{quien} — {' y '.join(cosas)}" for quien, cosas in por_quien.items()]
+    return "Falta: " + "; ".join(partes) if partes else ""
 
 
 @app.route("/linea/<codigo>")
