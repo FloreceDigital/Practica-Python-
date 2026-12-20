@@ -1,0 +1,4 @@
+<nav class="segmentado vista-ind" aria-label="Indicadores">
+  <a href="/graficas"{% if request.endpoint == "graficas" %} class="activa" aria-current="page"{% endif %}>📈 Producción</a>
+  <a href="/desempeno"{% if request.endpoint == "desempeno" %} class="activa" aria-current="page"{% endif %}>👷 Operadores</a>
+</nav>

@@ -1,10 +1,11 @@
 {% extends "base.html" %}
 {% block titulo %}Gráficas de producción{% endblock %}
 {% block barra %}
-  <h1>Gráficas</h1>
+  <h1>Indicadores</h1>
   <span class="dato">Turno <b>{{ turno }}</b></span>
 {% endblock %}
 {% block contenido %}
+{% include "_vista_indicadores.html" %}
 <div class="graficas">
   <form class="filtros-graf" method="get">
     <div class="segmentado" role="group" aria-label="Periodo">

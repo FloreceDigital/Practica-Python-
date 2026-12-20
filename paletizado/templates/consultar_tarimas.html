@@ -43,7 +43,4 @@
 
   {% set vacio = "No hay tarimas con esos filtros." %}{% include "_tabla_tarimas.html" %}
 
-  <p class="nota" style="margin-top:16px">
-    <a href="/excel?desde={{ fecha }}&hasta={{ fecha }}{% if linea %}&linea={{ linea }}{% endif %}">Descargar este día en Excel</a>
-  </p>
 {% endblock %}

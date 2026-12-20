@@ -7,7 +7,7 @@ Pantallas (cada persona entra con su usuario y contraseña, ver auth.py):
   /linea/L4            -> Tablet del montacargas para la Línea 4.
   /operador/L4         -> Operador de la Línea 4: color, lotes, resumen del turno.
   /supervisor          -> Supervisor: asignación de líneas y checklists.
-  /resumen             -> Todas las líneas del turno + descarga de Excel.
+  /resumen             -> (antes Resumen) ahora lleva al Tablero.
   /admin               -> Líneas, presentaciones, personal, usuarios y checklists.
 
 Para arrancar:  python app.py
@@ -105,11 +105,7 @@ def _pestanas(u):
             ("Tablero", "/", {"inicio"}),
             ("Asignar líneas", "/supervisor", {"supervisor", "checklist:supervisor"}),
             ("Tarimas", "/tarimas", {"consultar_tarimas"}),
-            ("Gráficas", "/graficas", {"graficas"}),
-            ("Desempeño", "/desempeno", {"desempeno"}),
-            ("Resumen y Excel", "/resumen", {"resumen"}),
-            ("Pantallas de línea", url_for("elegir_linea", puesto="operador"),
-             {"elegir_linea", "operador", "montacargas", "checklist:operador", "checklist:montacargas"}),
+            ("Indicadores", "/graficas", {"graficas", "desempeno"}),
         ]
         if u["rol"] == "admin":
             lista.append(("Administración", "/admin", {"admin*"}))
@@ -430,7 +426,8 @@ def inicio():
         return redirect(inicio_de(g.usuario["rol"]))
     tablero = registro.tablero_turno()
     lab = laboratorio.estado() if laboratorio.activo() else None
-    return render_template("inicio.html", turno=tablero["turno"], tablero=tablero, lab=lab)
+    return render_template("inicio.html", turno=tablero["turno"], tablero=tablero, lab=lab,
+                           checklists_turno=checklists.del_turno())
 
 
 @app.route("/api/tablero")
@@ -562,7 +559,7 @@ def menu():
     ]
     generales = [
         enlace("Supervisor", "/supervisor"),
-        enlace("Resumen y Excel", "/resumen"),
+        enlace("Tablero", "/"),
         enlace("Administración", "/admin"),
     ]
     return render_template("menu.html", inicio=enlace("Inicio", "/"), lineas=lineas,
@@ -780,30 +777,13 @@ def supervisor_asignar(codigo):
 
 @app.route("/operador")
 def operador_sin_linea():
-    return redirect(url_for("resumen"))
+    return redirect(url_for("elegir_linea", puesto="operador"))
 
 
 @app.route("/resumen")
 def resumen():
-    turno, totales = registro.resumen_turno()
-    todas = registro.lineas()
-    general = {
-        "tarimas": sum(t["tarimas"] for t in totales.values()),
-        "fardos": sum(t["fardos"] for t in totales.values()),
-        "libras": sum(t["libras"] for t in totales.values()),
-    }
-    return render_template(
-        "resumen.html",
-        lineas=todas,
-        lotes={l["id"]: registro.lote_de_linea(l) for l in todas},
-        checklists_turno=checklists.del_turno(),
-        turno=turno,
-        totales=totales,
-        general=general,
-        hoy=date.today().isoformat(),
-        sheets_activo=sheets.activo(),
-        sheets_pendientes=sheets.pendientes(),
-    )
+    """Se juntó con el Tablero (líneas) e Indicadores (números)."""
+    return redirect(url_for("inicio"))
 
 
 @app.route("/graficas")
@@ -960,6 +940,7 @@ def admin():
         presentaciones=registro.presentaciones(solo_activas=False),
         asignaciones=registro.asignaciones(),
         mensaje=request.args.get("mensaje", ""),
+        hoy=date.today().isoformat(),
     )
 
 

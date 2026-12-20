@@ -7,6 +7,11 @@
 {% block contenido %}
   <section id="tablero" aria-live="polite">{% include "_tablero.html" %}</section>
 
+  <details class="ck-turno">
+    <summary><h2>Checklists del turno</h2><span class="ayuda">{{ checklists_turno|length }} hecho{{ "" if checklists_turno|length == 1 else "s" }} · quién los hizo y qué falló</span></summary>
+    {% include "_tabla_checklists.html" %}
+  </details>
+
 {% endblock %}
 {% block scripts %}
 <script>

@@ -12,7 +12,7 @@
     // --- Barra, navegación y comunes ---
     "Registro de tarimas": "Pallet registry",
     "Tablero": "Dashboard", "Asignar líneas": "Assign lines", "Tarimas": "Pallets", "Gráficas": "Charts",
-    "Desempeño": "Performance", "Resumen y Excel": "Summary & Excel", "Pantallas de línea": "Line screens",
+    "Desempeño": "Performance", "Indicadores": "Metrics", "📈 Producción": "📈 Production", "👷 Operadores": "👷 Operators", "Checklists del turno": "Shift checklists", "Resumen y Excel": "Summary & Excel", "Pantallas de línea": "Line screens",
     "Administración": "Administration", "Mis líneas": "My lines", "Montacargas": "Forklift", "Operador": "Operator",
     "Supervisor": "Supervisor", "Cierre de turno": "Shift close", "Inicio": "Home", "Secciones": "Sections",
     "Cambiar de puesto": "Change role", "Cambiar mi contraseña": "Change my password",

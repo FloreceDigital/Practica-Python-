@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block titulo %}Desempeño de operadores{% endblock %}
 {% block barra %}
-  <h1>Desempeño</h1>
+  <h1>Indicadores</h1>
   <span class="dato">{{ d.desde }} – {{ d.hasta }}</span>
 {% endblock %}
 
@@ -24,6 +24,7 @@
 {%- endmacro %}
 
 {% block contenido %}
+{% include "_vista_indicadores.html" %}
 {% set k, ka = d.kpi, d.kpi_antes %}
 {% set q = {"dias": dias, "linea": linea, "turno": turno or "", "operador": operador} %}
 <div class="graficas desempeno">

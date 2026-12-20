@@ -637,3 +637,21 @@ td .turno-chip { min-width: 2em; text-align: center; padding: 0 8px; }
 .barra .idioma + .usuario-sesion { margin-left: 12px; }
 .menu-usuario-titulo { font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; color: var(--tenue, #9aa); padding: 8px 14px 2px; }
 .menu-usuario-lista hr { border: 0; border-top: 1px solid var(--borde); margin: 6px 4px; }
+
+/* Indicadores: Producción | Operadores */
+.vista-ind { margin: 0 0 14px; }
+.vista-ind a { padding: 12px 22px; font-size: 1.05rem; }
+/* Tablero: cada línea abre su pantalla */
+a.tab-linea { color: var(--texto); text-decoration: none; cursor: pointer; transition: border-color .15s, transform .15s; }
+a.tab-linea:hover { border-top-color: var(--verde); border-right-color: var(--verde); border-bottom-color: var(--verde); }
+a.tab-linea:active { transform: scale(.99); }
+/* Tablero: checklists del turno (se abre y se cierra) */
+.ck-turno { margin-top: 26px; }
+.ck-turno > summary { cursor: pointer; display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; list-style: none; }
+.ck-turno > summary::before { content: "▸"; color: var(--tenue); }
+.ck-turno[open] > summary::before { content: "▾"; }
+.ck-turno > summary h2 { margin: 0; display: inline; }
+/* Administración: Excel de emergencia */
+.admin-excel > summary { cursor: pointer; display: flex; flex-direction: column; gap: 4px; list-style: none; }
+.admin-excel form { margin-top: 12px; }
+.admin-tarjetas { align-items: start; }

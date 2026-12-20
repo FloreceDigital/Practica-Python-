@@ -26,7 +26,7 @@
 <h2>Líneas</h2>
 <div class="tab-lineas">
   {% for l in tablero.lineas %}
-    <div class="tab-linea est-{{ l.estado }}">
+    <a class="tab-linea est-{{ l.estado }}" href="/operador/{{ l.codigo }}" title="Abrir la pantalla de la {{ l.nombre }}">
       <div class="tl-cab"><b>{{ l.nombre }}</b><span class="chip tchip-{{ l.estado }}">{{ l.texto }}</span></div>
       {% if l.producto %}<div class="tl-prod">{{ l.producto }}</div>{% endif %}
       {% if l.operador %}<div class="tl-dato">Operador: <b>{{ l.operador }}</b></div>{% endif %}
@@ -44,7 +44,7 @@
         <div class="tl-dato tenue">Sin meta</div>
       {% endif %}
       {% if l.montacarguista %}<div class="tl-dato tenue">Montacargas: {{ l.montacarguista }}</div>{% endif %}
-    </div>
+    </a>
   {% endfor %}
 </div>
 

@@ -13,6 +13,19 @@
     <a class="admin-tarjeta" href="/admin/laboratorio"><b>🧪 Laboratorio</b><span>Conexión con la hoja del color (Google Sheets)</span></a>
     <a class="admin-tarjeta" href="/accesos"><b>🕒 Quién entró</b><span>Bitácora de entradas y contraseñas incorrectas</span></a>
     <a class="admin-tarjeta" href="/menu"><b>📱 Códigos QR</b><span>Para abrir la app en las tabletas</span></a>
+    <details class="admin-tarjeta admin-excel">
+      <summary><b>📥 Excel de emergencia</b><span>Solo si falla Google Sheets: bajar las tarimas a Excel</span></summary>
+      <form class="filtros" action="/excel">
+        <label>Desde <input type="date" name="desde" value="{{ hoy }}" required></label>
+        <label>Hasta <input type="date" name="hasta" value="{{ hoy }}" required></label>
+        <label>Línea
+          <select name="linea"><option value="">Todas</option>
+            {% for l in lineas %}<option value="{{ l.codigo }}">{{ l.nombre }}</option>{% endfor %}
+          </select>
+        </label>
+        <button type="submit">Descargar</button>
+      </form>
+    </details>
     <a class="admin-tarjeta peligro" href="/admin/reiniciar"><b>🗑️ Reiniciar pruebas</b><span>Borra tarimas y checklists de prueba (saca respaldo antes)</span></a>
   </div>
 
