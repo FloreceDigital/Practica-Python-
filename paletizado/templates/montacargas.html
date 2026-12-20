@@ -35,6 +35,10 @@
         <p class="pregunta">Cuando se llene una tarima, toca el producto:</p>
         <div class="presentaciones uno">{{ tarjeta(activa, True) }}</div>
         <p class="nota">¿No es este producto? Avisa al supervisor para que lo cambie.</p>
+        {% if secundarias %}
+          <p class="pregunta">¿Se llenó un bin con las bolsas de los fardos rotos?</p>
+          <div class="presentaciones">{% for p in secundarias %}{{ tarjeta(p, False) }}{% endfor %}</div>
+        {% endif %}
       {% else %}
         {# Mientras el supervisor no asigne la línea y el operador no haga su arranque, no se imprime nada #}
         <div class="esperando">

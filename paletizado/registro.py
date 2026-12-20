@@ -509,6 +509,20 @@ def presentaciones(solo_activas=True):
     return filas
 
 
+def secundarias(presentaciones, activa):
+    """Bins que se pueden imprimir además del producto asignado.
+
+    De los fardos o cajas rotos salen bolsas buenas que se empacan en bin
+    (por ejemplo 10/4 -> 350/4 o 154/4; 5/8 -> 80/8). Es producto terminado
+    normal: se imprime en la misma línea sin cambiar el producto asignado.
+    """
+    if not activa or activa["unidad"] == "tote":
+        return []
+    lb = float(activa["libras_por_bolsa"])
+    return [p for p in presentaciones
+            if p["unidad"] == "bin" and p["id"] != activa["id"] and float(p["libras_por_bolsa"]) == lb]
+
+
 def presentaciones_de_linea(linea_id):
     with db.conectar() as con:
         filas = con.execute(
@@ -608,9 +622,13 @@ def registrar_tarima(codigo_linea, presentacion_id, fardos=None,
         ).fetchone()
         if p is None:
             raise ErrorRegistro("Presentación no válida para esta línea")
+        activa = None
         if linea["presentacion_activa_id"] != p["id"]:
-            raise ErrorRegistro("El supervisor no ha asignado este producto a la línea.")
-        faltan = faltantes_corrida(linea, p)
+            activa = con.execute("SELECT * FROM presentaciones WHERE id = %s",
+                                 (linea["presentacion_activa_id"],)).fetchone()
+            if not secundarias([p], activa):
+                raise ErrorRegistro("El supervisor no ha asignado este producto a la línea.")
+        faltan = faltantes_corrida(linea, activa or p)
         if faltan:
             raise ErrorRegistro("Todavía no se puede imprimir. Falta: " + "; ".join(faltan))
         import checklists
@@ -897,12 +915,13 @@ def avance_meta(linea, presentacion, hechas, asignada=True):
     return {"meta": meta, "pct": round(100 * hechas / meta) if meta else None, "unidad_meta": unidad}
 
 
-def tarimas_del_turno(linea_id):
-    """Tarimas buenas de la línea en el turno que corre."""
+def tarimas_del_turno(linea_id, presentacion_id=None):
+    """Tarimas buenas de la línea en el turno que corre (solo de un producto, si se indica)."""
+    filtro = " AND presentacion_id = %s" if presentacion_id else ""
     with db.conectar() as con:
         return con.execute(
-            "SELECT count(*) AS n FROM tarimas WHERE linea_id = %s AND estado = 'OK' AND fecha_hora >= %s",
-            (linea_id, inicio_turno(datetime.now())),
+            "SELECT count(*) AS n FROM tarimas WHERE linea_id = %s AND estado = 'OK' AND fecha_hora >= %s" + filtro,
+            (linea_id, inicio_turno(datetime.now()), *([presentacion_id] if presentacion_id else [])),
         ).fetchone()["n"]
 
 
@@ -919,6 +938,14 @@ def tablero_turno(minutos_sin_tarima=30):
                 """SELECT linea_id, count(*) AS tarimas, sum(libras) AS libras, max(fecha_hora) AS ultima,
                           (array_agg(montacarguista ORDER BY fecha_hora DESC))[1] AS montacarguista
                    FROM tarimas WHERE estado = 'OK' AND fecha_hora >= %s GROUP BY linea_id""",
+                (desde,),
+            ).fetchall()
+        }
+        # La meta cuenta solo el producto asignado (los bins de fardos rotos van aparte)
+        por_producto = {
+            (f["linea_id"], f["presentacion_id"]): f["n"] for f in con.execute(
+                """SELECT linea_id, presentacion_id, count(*) AS n FROM tarimas
+                   WHERE estado = 'OK' AND fecha_hora >= %s GROUP BY linea_id, presentacion_id""",
                 (desde,),
             ).fetchall()
         }
@@ -968,7 +995,8 @@ def tablero_turno(minutos_sin_tarima=30):
             "hace": hace,
             "montacarguista": (l["montacarguista_asignado"] if asignada and l["montacarguista_asignado"]
                                else (datos["montacarguista"] if datos else "")),
-            **avance_meta(l, presentacion, datos["tarimas"] if datos else 0, asignada),
+            "hechas_meta": por_producto.get((l["id"], l["presentacion_activa_id"]), 0),
+            **avance_meta(l, presentacion, por_producto.get((l["id"], l["presentacion_activa_id"]), 0), asignada),
         })
 
     montacargas = []
@@ -991,7 +1019,7 @@ def tablero_turno(minutos_sin_tarima=30):
         "supervisores": checklists.personas_activas("supervisor", ahora),
         "operando": sum(1 for x in lineas_estado if x["estado"] in ("ok", "alerta")),
         "meta": sum(x["meta"] for x in lineas_estado),
-        "meta_hecho": sum(x["tarimas"] for x in lineas_estado if x["meta"]),
+        "meta_hecho": sum(x["hechas_meta"] for x in lineas_estado if x["meta"]),
         "meta_pct": (round(100 * sum(x["tarimas"] for x in lineas_estado if x["meta"])
                            / sum(x["meta"] for x in lineas_estado))
                      if any(x["meta"] for x in lineas_estado) else None),

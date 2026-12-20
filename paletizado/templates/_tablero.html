@@ -36,7 +36,7 @@
       </div>
       {% if l.meta %}
         <div class="tl-meta {{ cumplimiento_clase(l.pct) }}">
-          <div class="tl-meta-num"><b>{{ l.tarimas }}/{{ l.meta }}</b> {{ l.unidad_meta }} <span class="tl-meta-pct">{{ l.pct }}%</span></div>
+          <div class="tl-meta-num"><b>{{ l.hechas_meta }}/{{ l.meta }}</b> {{ l.unidad_meta }} <span class="tl-meta-pct">{{ l.pct }}%</span></div>
           <div class="barra-meta" role="progressbar" aria-valuenow="{{ l.pct }}" aria-valuemin="0" aria-valuemax="100"
                aria-label="Cumplimiento de meta"><span style="width: {{ [l.pct, 100]|min }}%"></span></div>
         </div>

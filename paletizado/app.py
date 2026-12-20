@@ -498,6 +498,8 @@ def montacargas(codigo):
         presentaciones=presentaciones,
         # Solo se imprime el producto que asignó el supervisor, con la línea arrancada
         activa=activa,
+        # Más los bins de los fardos rotos (350/4, 154/4, 80/8): producto terminado de la misma corrida
+        secundarias=registro.secundarias(presentaciones, activa),
         faltan=registro.faltantes_corrida(linea, activa),
         espera_supervisor=linea["asignado_turno"] != registro.clave_turno(ahora),
         nombre=nombre,
@@ -593,11 +595,12 @@ def operador(codigo):
     turno, totales = registro.resumen_turno()
     presentaciones = registro.presentaciones_de_linea(linea["id"])
     activa = next((p for p in presentaciones if p["id"] == linea["presentacion_activa_id"]), None)
-    avance = registro.avance_meta(linea, activa, registro.tarimas_del_turno(linea["id"]), asignada)
+    hechas = registro.tarimas_del_turno(linea["id"], activa["id"] if activa else None)
+    avance = registro.avance_meta(linea, activa, hechas, asignada)
     return render_template(
         "operador.html",
         avance=avance,
-        hechas=registro.tarimas_del_turno(linea["id"]),
+        hechas=hechas,
         linea=linea,
         asignada=asignada,
         estado=estado,
