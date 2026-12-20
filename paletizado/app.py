@@ -470,7 +470,9 @@ def elegir_linea(puesto):
         else:
             estado = "ok"
         lineas.append({
-            "linea": l, "estado": estado, "producto": activa["nombre"] if activa else "",
+            "linea": l, "estado": estado,
+            # Si el supervisor aún no asigna este turno, el producto es el del turno anterior
+            "producto": (("Último: " if estado == "sup" else "") + activa["nombre"]) if activa else "",
             "tarimas": totales.get(l["id"], {}).get("tarimas", 0),
             "url": url_for("montacargas" if puesto == "montacargas" else "operador", codigo=l["codigo"]),
             "mia": l["codigo"] in mias,
